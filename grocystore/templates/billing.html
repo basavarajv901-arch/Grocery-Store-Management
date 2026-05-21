@@ -1,0 +1,614 @@
+{% extends "base.html" %}
+{% block title %}New Bill{% endblock %}
+{% block breadcrumb %}🧾 New Bill{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>🧾 New Bill</h1>
+    <p id="billClock">Loading…</p>
+  </div>
+  <div class="page-header-actions">
+    <a href="{{ url_for('reports') }}" class="btn btn-ghost">📈 Reports</a>
+    <a href="{{ url_for('customers') }}" class="btn btn-ghost">👥 Customers</a>
+  </div>
+</div>
+
+<div class="billing-layout">
+<!-- ─── LEFT: Products ──────────────────────────────── -->
+<div class="products-panel">
+
+  <!-- Barcode Scanner -->
+  <div class="scanner-box" style="margin:12px 12px 0">
+    <div class="scanner-header">
+      <span>📷 Barcode Scanner</span>
+      <div style="display:flex;gap:6px">
+        <button class="btn btn-xs" style="background:rgba(255,255,255,0.12);color:white;border:1px solid rgba(255,255,255,.2)" onclick="toggleScanner()" id="scanBtn">▶ Camera</button>
+      </div>
+    </div>
+    <div id="scannerPreview" style="display:none;position:relative;margin-bottom:8px;border-radius:8px;overflow:hidden">
+      <video id="scannerVideo" style="width:100%;max-height:150px;object-fit:cover;display:block" autoplay playsinline></video>
+      <div class="scan-overlay"><div class="scan-line"></div></div>
+      <div id="scanResult" class="scan-result" style="display:none"></div>
+    </div>
+    <div class="barcode-row">
+      <input type="text" id="barcodeInput" placeholder="📦 Type/scan barcode → Enter"
+             onkeydown="if(event.key==='Enter')lookupBarcode(this.value)" autocomplete="off">
+      <button class="btn btn-sm btn-primary" onclick="lookupBarcode(document.getElementById('barcodeInput').value)">Search</button>
+    </div>
+  </div>
+
+  <!-- Header + Search -->
+  <div class="panel-header" style="margin-top:10px">
+    <h3>🛒 Products ({{ products|length }})</h3>
+    <input class="panel-search" type="text" id="productSearch" placeholder="🔍 Search name, brand…" oninput="applyFilters()">
+  </div>
+
+  <!-- Category Tabs -->
+  <div class="cat-tabs" id="catTabs">
+    <button class="cat-tab active" onclick="filterCat('',this)">All</button>
+    {% set cats = [] %}
+    {% for p in products %}{% if p.category not in cats %}{% set _ = cats.append(p.category) %}{% endif %}{% endfor %}
+    {% for cat in cats|sort %}
+    <button class="cat-tab" onclick="filterCat('{{ cat }}',this)">{{ cat }}</button>
+    {% endfor %}
+  </div>
+
+  <!-- Product Grid -->
+  <div class="product-grid" id="productGrid">
+    {% for p in products %}
+    {% set today_s = now.strftime('%Y-%m-%d') %}
+    {% set soon_s = (now + timedelta(days=30)).strftime('%Y-%m-%d') %}
+    <div class="product-tile {% if p.stock<=p.low_stock_alert %}low-stock{% endif %} {% if p.expiry_date and p.expiry_date<today_s %}expired-tile{% endif %}"
+         data-name="{{ p.name|lower }} {{ (p.brand or '')|lower }} {{ (p.barcode or '')|lower }}"
+         data-cat="{{ p.category }}"
+         onclick="addToCart({{ p.id }},'{{ p.name|replace("'","\\'") }}',{{ p.price }},{{ p.stock }},'{{ p.unit }}',{{ p.gst_percent|default(0) }},'{{ p.expiry_date or '' }}')">
+
+      {% if p.stock <= p.low_stock_alert and p.stock > 0 %}<div class="stock-ribbon">Low</div>{% endif %}
+      {% if p.stock == 0 %}<div class="stock-ribbon" style="background:var(--danger)">Out</div>{% endif %}
+
+      <div class="tile-img" style="background:{{ p.image_color or '#f0f4ff' }}">
+        <span class="tile-emoji">{{ p.image_emoji or '🛒' }}</span>
+      </div>
+      <div class="tile-info">
+        <div class="tile-name">{{ p.name }}</div>
+        {% if p.brand %}<div class="tile-brand">{{ p.brand }}</div>{% endif %}
+        <div class="tile-bottom">
+          <span class="tile-price">₹{{ "%.0f"|format(p.price) }}</span>
+          <span class="tile-stock">{{ p.stock }} {{ p.unit }}</span>
+        </div>
+        {% if p.expiry_date %}
+        <div class="tile-expiry {% if p.expiry_date<today_s %}expiry-expired{% elif p.expiry_date<soon_s %}expiry-soon{% else %}expiry-ok{% endif %}">
+          Exp: {{ p.expiry_date }}
+        </div>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- ─── RIGHT: Cart ────────────────────────────────── -->
+<div class="cart-panel">
+  <div class="panel-header" style="border-radius:12px 12px 0 0">
+    <h3>🧾 Current Bill</h3>
+    <span style="font-size:11px;color:rgba(255,255,255,.5)" id="billNum">—</span>
+  </div>
+
+  <div style="padding:12px 14px 0;border-bottom:var(--card-border)">
+    <!-- Customer lookup -->
+    <div class="form-group" style="margin-bottom:8px">
+      <label>Customer Name</label>
+      <input type="text" id="customerName" placeholder="Walk-in Customer"
+             style="border:1.5px solid var(--input-border);border-radius:8px;padding:8px 12px;font-size:13px;width:100%;background:var(--input-bg);color:var(--text-primary)">
+    </div>
+    <div style="display:flex;gap:8px;margin-bottom:8px">
+      <div style="flex:1">
+        <label style="font-size:11px;font-weight:700;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.04em;display:block;margin-bottom:5px">Mobile</label>
+        <div style="display:flex;align-items:center;border:1.5px solid var(--input-border);border-radius:8px;overflow:hidden;background:var(--input-bg)">
+          <span style="padding:0 8px;background:var(--divider);font-size:12px;font-weight:700;color:var(--brand);height:36px;display:flex;align-items:center;border-right:1px solid var(--input-border);white-space:nowrap">🇮🇳 +91</span>
+          <input type="tel" id="customerMobile" maxlength="10" placeholder="10-digit"
+                 style="border:none;outline:none;padding:7px 10px;font-size:13px;font-family:var(--mono);letter-spacing:1px;flex:1;background:transparent;color:var(--text-primary)"
+                 oninput="this.value=this.value.replace(/\D/g,'').slice(0,10);lookupCustomer(this.value)">
+        </div>
+      </div>
+      <div style="flex:1">
+        <label style="font-size:11px;font-weight:700;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.04em;display:block;margin-bottom:5px">Payment</label>
+        <select id="paymentMethod" onchange="onPaymentChange(this.value)" style="border:1.5px solid var(--input-border);border-radius:8px;padding:7px 10px;font-size:13px;font-family:var(--font);background:var(--input-bg);color:var(--text-primary);width:100%">
+          <option value="cash">💵 Cash</option>
+          <option value="upi">📱 UPI</option>
+          <option value="card">💳 Card</option>
+          <option value="credit">🧾 Credit</option>
+          <option value="credit">🧾 Credit</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Loyalty points -->
+    <div id="loyaltyBox" style="display:none;background:linear-gradient(135deg,#fef3c7,#fde68a);border-radius:8px;padding:8px 12px;margin-bottom:8px;border:1px solid #fcd34d">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <span style="font-size:12px;font-weight:700;color:#78350f">⭐ Loyalty Points: <span id="loyaltyPts">0</span></span>
+        <div style="display:flex;align-items:center;gap:6px">
+          <input type="number" id="loyaltyUse" min="0" placeholder="Use pts"
+                 style="width:70px;padding:4px 7px;border:1px solid #fcd34d;border-radius:6px;font-size:12px;background:white;color:#78350f"
+                 oninput="renderCart()">
+          <span style="font-size:11px;color:#78350f">(₹0.10/pt)</span>
+        </div>
+      </div>
+      <div id="loyaltyCustomerName" style="font-size:11px;color:#92400e;margin-top:2px"></div>
+    </div>
+  </div>
+
+  <!-- Cart Items -->
+  <div class="cart-items" id="cartItems">
+    <div class="cart-empty">
+      <span class="cart-empty-icon">🛒</span>
+      Scan a barcode or tap a product to start billing
+    </div>
+  </div>
+
+  <!-- Cart Footer -->
+  <div class="cart-footer">
+    <div style="display:flex;gap:8px;margin-bottom:8px">
+      <div style="flex:1">
+        <label style="font-size:11px;font-weight:700;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.04em;display:block;margin-bottom:4px">Discount</label>
+        <div style="display:flex;gap:5px">
+          <input type="number" id="discountVal" min="0" value="0"
+                 style="width:70px;border:1.5px solid var(--input-border);border-radius:7px;padding:6px 8px;font-size:13px;font-family:var(--font);background:var(--input-bg);color:var(--text-primary)"
+                 oninput="renderCart()">
+          <select id="discountType" onchange="renderCart()"
+                  style="border:1.5px solid var(--input-border);border-radius:7px;padding:6px 8px;font-size:12px;font-family:var(--font);background:var(--input-bg);color:var(--text-primary)">
+            <option value="flat">₹ Flat</option>
+            <option value="pct">% Off</option>
+          </select>
+        </div>
+      </div>
+      <div style="flex:1">
+        <label style="font-size:11px;font-weight:700;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.04em;display:block;margin-bottom:4px">Notes</label>
+        <input type="text" id="billNotes" placeholder="Optional…"
+               style="width:100%;border:1.5px solid var(--input-border);border-radius:7px;padding:6px 10px;font-size:13px;font-family:var(--font);background:var(--input-bg);color:var(--text-primary)">
+      </div>
+    </div>
+
+    <div class="totals-box">
+      <div class="total-line"><span>Subtotal</span><span id="tSub">₹0.00</span></div>
+      <div class="total-line"><span>Discount</span><span id="tDisc" class="text-danger">-₹0.00</span></div>
+      <div class="total-line"><span>GST</span><span id="tGST">₹0.00</span></div>
+      <div class="total-line"><span>Loyalty Discount</span><span id="tLoyalty" class="text-success">-₹0.00</span></div>
+      <div class="total-line grand"><span>TOTAL</span><span id="tTotal">₹0.00</span></div>
+    </div>
+
+    <button class="btn btn-primary btn-full btn-lg" onclick="handlePayment()" id="billBtn" disabled style="font-size:16px;padding:12px">
+      Generate Bill →
+    </button>
+    <button class="btn btn-ghost btn-full" onclick="clearCart()" style="margin-top:6px;font-size:12px">
+      🗑 Clear Cart
+    </button>
+  </div>
+</div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+// ── State ────────────────────────────────────────────────
+const TODAY = "{{ now.strftime('%Y-%m-%d') }}";
+let cart = {};
+let currentCustomer = null;
+let scannerOn = false, scannerStream = null, lastScanned = '', lastScanTime = 0;
+let activeCat = '';
+
+// Clock
+function tick(){ document.getElementById('billClock').textContent = new Date().toLocaleString('en-IN'); }
+tick(); setInterval(tick, 1000);
+
+// ── Filters ──────────────────────────────────────────────
+function filterCat(cat, btn){
+  activeCat = cat;
+  document.querySelectorAll('.cat-tab').forEach(t=>t.classList.remove('active'));
+  btn.classList.add('active');
+  applyFilters();
+}
+function applyFilters(){
+  const q = document.getElementById('productSearch').value.toLowerCase();
+  document.querySelectorAll('.product-tile').forEach(tile=>{
+    const mQ = !q || tile.dataset.name.includes(q);
+    const mC = !activeCat || tile.dataset.cat === activeCat;
+    tile.style.display = mQ && mC ? '' : 'none';
+  });
+}
+
+// ── Customer Lookup ──────────────────────────────────────
+async function lookupCustomer(phone){
+  if(phone.length < 10) return;
+  try{
+    const res = await fetch('/api/customer/lookup?phone=+91'+phone);
+    if(!res.ok){ currentCustomer=null; document.getElementById('loyaltyBox').style.display='none'; return; }
+    const c = await res.json();
+    currentCustomer = c;
+    document.getElementById('customerName').value = c.name;
+    document.getElementById('loyaltyPts').textContent = c.loyalty_points;
+    document.getElementById('loyaltyCustomerName').textContent = `${c.name} · ${c.visit_count} visits · ₹${c.total_spent.toFixed(0)} spent`;
+    document.getElementById('loyaltyBox').style.display = 'block';
+    document.getElementById('loyaltyUse').max = c.loyalty_points;
+    renderCart();
+  } catch(e){ currentCustomer=null; }
+}
+
+// ── Cart ─────────────────────────────────────────────────
+function addToCart(id, name, price, stock, unit, gst, expiry){
+  if(expiry && expiry < TODAY){ showToast('⚠️ '+name+' is EXPIRED!','error'); return; }
+  if(stock <= 0){ showToast('Out of stock: '+name,'warning'); return; }
+  if(cart[id]){
+    if(cart[id].qty >= stock){ showToast('Max stock: '+stock+' '+unit,'warning'); return; }
+    cart[id].qty = parseFloat((cart[id].qty+1).toFixed(3));
+  } else {
+    cart[id] = {id, name, price, stock, unit, qty:1, gst_percent:gst||0, expiry};
+  }
+  renderCart();
+  showToast('✅ Added: '+name,'success');
+}
+
+function changeQty(id, val){
+  const q = parseFloat(val)||0;
+  if(q<=0){ delete cart[id]; }
+  else if(q>cart[id].stock){ cart[id].qty=cart[id].stock; showToast('Max: '+cart[id].stock,'warning'); }
+  else { cart[id].qty=q; }
+  renderCart();
+}
+function removeItem(id){ delete cart[id]; renderCart(); }
+
+function renderCart(){
+  const container = document.getElementById('cartItems');
+  const billBtn = document.getElementById('billBtn');
+  const keys = Object.keys(cart);
+  if(!keys.length){
+    container.innerHTML = '<div class="cart-empty"><span class="cart-empty-icon">🛒</span>Tap a product or scan a barcode</div>';
+    billBtn.disabled = true;
+    ['tSub','tDisc','tGST','tTotal'].forEach(id=>{document.getElementById(id).textContent='₹0.00';});
+    document.getElementById('tLoyalty').textContent = '-₹0.00';
+    return;
+  }
+  billBtn.disabled = false;
+  let subtotal=0, gstTotal=0;
+  let html='<table class="cart-table"><thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Amt</th><th></th></tr></thead><tbody>';
+  for(let id of keys){
+    const i=cart[id];
+    const sub=parseFloat((i.qty*i.price).toFixed(2));
+    const gstAmt=parseFloat((sub*i.gst_percent/100).toFixed(2));
+    subtotal+=sub; gstTotal+=gstAmt;
+    html+=`<tr>
+      <td><strong style="font-size:12px">${i.name}</strong>
+          <div style="font-size:10px;color:var(--text-muted)">${i.unit}${i.gst_percent?` · GST ${i.gst_percent}%`:''}</div></td>
+      <td><input type="number" value="${i.qty}" min="0.1" step="0.1" max="${i.stock}" onchange="changeQty(${id},this.value)"></td>
+      <td style="white-space:nowrap">₹${i.price.toFixed(0)}</td>
+      <td><strong>₹${sub.toFixed(2)}</strong></td>
+      <td><button onclick="removeItem(${id})" class="btn btn-xs btn-danger" style="padding:3px 7px">✕</button></td>
+    </tr>`;
+  }
+  html+='</tbody></table>';
+  container.innerHTML=html;
+
+  const discVal = parseFloat(document.getElementById('discountVal').value)||0;
+  const discType = document.getElementById('discountType').value;
+  const discAmt = discType==='pct' ? parseFloat((subtotal*discVal/100).toFixed(2)) : Math.min(discVal,subtotal);
+  const loyaltyUse = parseInt(document.getElementById('loyaltyUse')?.value||0)||0;
+  const loyaltyDisc = parseFloat((loyaltyUse*0.10).toFixed(2));
+  const grand = Math.max(0, subtotal - discAmt + gstTotal - loyaltyDisc);
+  const ptsEarned = Math.floor(grand/100);
+
+  document.getElementById('tSub').textContent = '₹'+subtotal.toFixed(2);
+  document.getElementById('tDisc').textContent = '-₹'+discAmt.toFixed(2);
+  document.getElementById('tGST').textContent = '₹'+gstTotal.toFixed(2);
+  document.getElementById('tLoyalty').textContent = '-₹'+loyaltyDisc.toFixed(2);
+  document.getElementById('tTotal').textContent = '₹'+grand.toFixed(2);
+  document.getElementById('billNum').textContent = `${keys.length} item${keys.length>1?'s':''} · +${ptsEarned} pts`;
+}
+
+function clearCart(){
+  if(Object.keys(cart).length && !confirm('Clear entire cart?')) return;
+  cart={}; currentCustomer=null;
+  document.getElementById('loyaltyBox').style.display='none';
+  document.getElementById('customerName').value='';
+  document.getElementById('customerMobile').value='';
+  renderCart();
+}
+
+async function generateBill(){
+  const keys=Object.keys(cart);
+  if(!keys.length) return;
+  const discVal=parseFloat(document.getElementById('discountVal').value)||0;
+  const discType=document.getElementById('discountType').value;
+  const loyaltyUse=parseInt(document.getElementById('loyaltyUse')?.value||0)||0;
+  const items=keys.map(id=>{
+    const i=cart[id];
+    const sub=parseFloat((i.qty*i.price).toFixed(2));
+    const gstAmt=parseFloat((sub*i.gst_percent/100).toFixed(2));
+    return {product_id:i.id,product_name:i.name,quantity:i.qty,price:i.price,gst_percent:i.gst_percent,gst_amount:gstAmt,subtotal:sub};
+  });
+  const mobile=document.getElementById('customerMobile').value;
+  const btn=document.getElementById('billBtn');
+  btn.disabled=true; btn.textContent='⏳ Processing…';
+  try{
+    const res=await fetch('/billing/create',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+        customer_name:document.getElementById('customerName').value||'Walk-in Customer',
+        customer_id:currentCustomer?.id||null,
+        customer_mobile:mobile?'+91'+mobile:'',
+        items, discount_type:discType, discount_value:discVal,
+        payment_method:document.getElementById('paymentMethod').value,
+        loyalty_points_used:loyaltyUse,
+        notes:document.getElementById('billNotes').value,
+      })
+    });
+    const data=await res.json();
+    if(data.bill_id){ window.location.href='/billing/invoice/'+data.bill_id; }
+    else{ showToast('Error: '+(data.error||'Unknown'),'error'); btn.disabled=false; btn.textContent='Generate Bill →'; }
+  } catch(e){ showToast('Network error','error'); btn.disabled=false; btn.textContent='Generate Bill →'; }
+}
+
+// ── Barcode ──────────────────────────────────────────────
+async function lookupBarcode(code){
+  code=code.trim(); if(!code) return;
+  document.getElementById('barcodeInput').value='';
+  const res=await fetch('/api/barcode/'+encodeURIComponent(code));
+  const p=await res.json();
+  if(p.error){ showToast('Barcode not found: '+code,'error'); return; }
+  if(p.stock<=0){ showToast('Out of stock: '+p.name,'warning'); return; }
+  addToCart(p.id,p.name,p.price,p.stock,p.unit,p.gst_percent,p.expiry_date);
+}
+
+async function toggleScanner(){
+  const btn=document.getElementById('scanBtn');
+  const preview=document.getElementById('scannerPreview');
+  if(scannerOn){
+    if(scannerStream) scannerStream.getTracks().forEach(t=>t.stop());
+    scannerStream=null; scannerOn=false;
+    preview.style.display='none'; btn.textContent='▶ Camera'; return;
+  }
+  try{
+    scannerStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+    document.getElementById('scannerVideo').srcObject=scannerStream;
+    preview.style.display='block'; btn.textContent='⏹ Stop'; scannerOn=true;
+    if('BarcodeDetector' in window){
+      const bd=new BarcodeDetector({formats:['ean_13','ean_8','code_128','qr_code','upc_a']});
+      const loop=()=>{
+        if(!scannerOn) return;
+        const v=document.getElementById('scannerVideo');
+        if(v.readyState===v.HAVE_ENOUGH_DATA){
+          bd.detect(v).then(b=>{
+            if(b.length){
+              const code=b[0].rawValue, now=Date.now();
+              if(code!==lastScanned||now-lastScanTime>3000){
+                lastScanned=code; lastScanTime=now;
+                const sr=document.getElementById('scanResult');
+                sr.style.display='block'; sr.textContent='✓ '+code;
+                lookupBarcode(code);
+                setTimeout(()=>sr.style.display='none',2000);
+              }
+            }
+          }).catch(()=>{});
+        }
+        requestAnimationFrame(loop);
+      };
+      loop();
+    }
+  } catch(e){ showToast('Camera access denied','error'); }
+}
+</script>
+
+<!-- ════════════════════════════════════════════════════
+     PAYMENT DISPLAY MODALS
+════════════════════════════════════════════════════ -->
+
+<!-- UPI Payment Modal -->
+<div id="upiModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:1000;display:none;align-items:center;justify-content:center;padding:20px">
+  <div style="background:var(--card-bg);border-radius:20px;padding:32px;max-width:420px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.3);text-align:center;border:var(--card-border)">
+    <div style="font-size:40px;margin-bottom:8px">📱</div>
+    <h2 style="font-size:20px;font-weight:800;margin-bottom:4px;color:var(--text-primary)">Pay via UPI</h2>
+    <p style="font-size:13px;color:var(--text-secondary);margin-bottom:20px">Ask customer to scan the QR code or use the UPI ID</p>
+
+    <!-- QR Code area -->
+    <div style="background:white;border-radius:14px;padding:16px;display:inline-block;margin-bottom:16px;box-shadow:0 4px 16px rgba(0,0,0,.1)">
+      <div id="upiQRCode"></div>
+    </div>
+
+    <!-- UPI Details -->
+    <div style="background:var(--bg);border-radius:12px;padding:14px;margin-bottom:14px;text-align:left">
+      <div style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px">UPI ID</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+        <span style="font-size:16px;font-weight:700;font-family:var(--mono);color:var(--brand)" id="upiIdDisplay">grocypro@upi</span>
+        <button onclick="copyUPI()" style="padding:5px 12px;border:1.5px solid var(--input-border);border-radius:7px;background:var(--card-bg);font-size:12px;font-weight:700;cursor:pointer;color:var(--text-primary)">📋 Copy</button>
+      </div>
+    </div>
+
+    <!-- Amount -->
+    <div style="background:linear-gradient(135deg,#4f46e5,#7c3aed);border-radius:12px;padding:16px;margin-bottom:20px">
+      <div style="font-size:12px;font-weight:600;color:rgba(255,255,255,.8);margin-bottom:4px">AMOUNT TO PAY</div>
+      <div style="font-size:32px;font-weight:900;color:white" id="upiAmount">₹0.00</div>
+    </div>
+
+    <div style="display:flex;gap:10px">
+      <button onclick="closePaymentModal('upiModal')" class="btn btn-ghost btn-full">✕ Cancel</button>
+      <button onclick="confirmPaymentAndBill()" class="btn btn-success btn-full btn-lg">✅ Payment Done → Generate Bill</button>
+    </div>
+  </div>
+</div>
+
+<!-- CARD Payment Modal -->
+<div id="cardModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:1000;align-items:center;justify-content:center;padding:20px">
+  <div style="background:var(--card-bg);border-radius:20px;padding:32px;max-width:420px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.3);text-align:center;border:var(--card-border)">
+    <div style="font-size:48px;margin-bottom:8px">💳</div>
+    <h2 style="font-size:20px;font-weight:800;margin-bottom:4px;color:var(--text-primary)">Card Payment</h2>
+    <p style="font-size:13px;color:var(--text-secondary);margin-bottom:24px">Ask customer to tap or swipe card on the POS machine</p>
+
+    <!-- Amount box -->
+    <div style="background:linear-gradient(135deg,#0f172a,#1e40af);border-radius:14px;padding:20px;margin-bottom:20px">
+      <div style="font-size:12px;font-weight:600;color:rgba(255,255,255,.7);margin-bottom:4px">AMOUNT TO CHARGE</div>
+      <div style="font-size:36px;font-weight:900;color:white" id="cardAmount">₹0.00</div>
+    </div>
+
+    <!-- Steps -->
+    <div style="background:var(--bg);border-radius:12px;padding:16px;margin-bottom:20px;text-align:left">
+      <div style="font-size:12px;font-weight:700;color:var(--text-muted);margin-bottom:10px;text-transform:uppercase;letter-spacing:.05em">Steps</div>
+      <div style="display:flex;flex-direction:column;gap:8px;font-size:13px">
+        <div style="display:flex;align-items:center;gap:10px"><span style="width:24px;height:24px;background:var(--brand);border-radius:50%;display:flex;align-items:center;justify-content:center;color:white;font-size:11px;font-weight:800;flex-shrink:0">1</span> Enter amount on POS machine</div>
+        <div style="display:flex;align-items:center;gap:10px"><span style="width:24px;height:24px;background:var(--brand);border-radius:50%;display:flex;align-items:center;justify-content:center;color:white;font-size:11px;font-weight:800;flex-shrink:0">2</span> Ask customer to tap / insert / swipe card</div>
+        <div style="display:flex;align-items:center;gap:10px"><span style="width:24px;height:24px;background:var(--brand);border-radius:50%;display:flex;align-items:center;justify-content:center;color:white;font-size:11px;font-weight:800;flex-shrink:0">3</span> Wait for "Approved" on machine</div>
+        <div style="display:flex;align-items:center;gap:10px"><span style="width:24px;height:24px;background:var(--success);border-radius:50%;display:flex;align-items:center;justify-content:center;color:white;font-size:11px;font-weight:800;flex-shrink:0">4</span> Click Generate Bill below</div>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:10px">
+      <button onclick="closePaymentModal('cardModal')" class="btn btn-ghost btn-full">✕ Cancel</button>
+      <button onclick="confirmPaymentAndBill()" class="btn btn-success btn-full btn-lg">✅ Approved → Generate Bill</button>
+    </div>
+  </div>
+</div>
+
+<!-- CREDIT Payment Modal -->
+<div id="creditModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:1000;align-items:center;justify-content:center;padding:20px">
+  <div style="background:var(--card-bg);border-radius:20px;padding:32px;max-width:420px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.3);text-align:center;border:var(--card-border)">
+    <div style="font-size:48px;margin-bottom:8px">🧾</div>
+    <h2 style="font-size:20px;font-weight:800;margin-bottom:4px;color:var(--text-primary)">Credit / Khata</h2>
+    <p style="font-size:13px;color:var(--text-secondary);margin-bottom:24px">Record this purchase on customer's credit account</p>
+
+    <div style="background:linear-gradient(135deg,#d97706,#f59e0b);border-radius:14px;padding:20px;margin-bottom:16px">
+      <div style="font-size:12px;font-weight:600;color:rgba(255,255,255,.8);margin-bottom:4px">CREDIT AMOUNT</div>
+      <div style="font-size:36px;font-weight:900;color:white" id="creditAmount">₹0.00</div>
+    </div>
+
+    <div style="background:var(--bg);border-radius:12px;padding:16px;margin-bottom:16px;text-align:left;font-size:13px">
+      <div style="font-weight:700;color:var(--text-primary);margin-bottom:4px">Customer:</div>
+      <div style="font-weight:800;font-size:15px;color:var(--brand)" id="creditCustomerName">Walk-in Customer</div>
+      <div style="margin-top:8px;color:var(--text-secondary);font-size:12px">⚠️ This amount will be added to the customer's credit account and must be collected later.</div>
+    </div>
+
+    <div style="background:var(--bg);border-radius:12px;padding:12px;margin-bottom:20px;text-align:left">
+      <label style="font-size:12px;font-weight:700;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.04em;display:block;margin-bottom:5px">Note / Reason (optional)</label>
+      <input type="text" id="creditNote" placeholder="e.g. Regular customer, will pay on Friday"
+             style="width:100%;border:1.5px solid var(--input-border);border-radius:8px;padding:8px 12px;font-size:13px;font-family:var(--font);background:var(--card-bg);color:var(--text-primary)">
+    </div>
+
+    <div style="display:flex;gap:10px">
+      <button onclick="closePaymentModal('creditModal')" class="btn btn-ghost btn-full">✕ Cancel</button>
+      <button onclick="confirmPaymentAndBill()" class="btn btn-warning btn-full btn-lg">📝 Record Credit → Generate Bill</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+// ─── Store UPI settings ─────────────────────────────────────
+const STORE_UPI_ID   = 'grocypro@okaxis';   // ← change to your store UPI ID
+const STORE_UPI_NAME = 'GroceryPro Store';
+
+let upiQRInstance = null;
+
+// ─── Payment Method Change ───────────────────────────────────
+function onPaymentChange(method) {
+  // No modal on change — only show when Generate Bill clicked
+}
+
+// ─── Handle Generate Bill click ─────────────────────────────
+function handlePayment() {
+  if (Object.keys(cart).length === 0) return;
+  const method = document.getElementById('paymentMethod').value;
+  const total  = document.getElementById('tTotal').textContent;
+
+  if (method === 'cash') {
+    // Cash — go straight to billing
+    generateBill();
+  } else if (method === 'upi') {
+    showUPIModal(total);
+  } else if (method === 'card') {
+    showCardModal(total);
+  } else if (method === 'credit') {
+    showCreditModal(total);
+  }
+}
+
+// ─── UPI Modal ───────────────────────────────────────────────
+function showUPIModal(total) {
+  document.getElementById('upiAmount').textContent = total;
+  document.getElementById('upiIdDisplay').textContent = STORE_UPI_ID;
+  document.getElementById('upiModal').style.display = 'flex';
+
+  // Build UPI payment link for QR
+  const upiLink = `upi://pay?pa=${encodeURIComponent(STORE_UPI_ID)}&pn=${encodeURIComponent(STORE_UPI_NAME)}&am=${total.replace('₹','').trim()}&cu=INR`;
+
+  // Regenerate QR each time
+  const qrEl = document.getElementById('upiQRCode');
+  qrEl.innerHTML = '';
+  new QRCode(qrEl, {
+    text: upiLink,
+    width: 180, height: 180,
+    colorDark: '#1e293b',
+    colorLight: '#ffffff',
+    correctLevel: QRCode.CorrectLevel.M
+  });
+}
+
+function copyUPI() {
+  navigator.clipboard.writeText(STORE_UPI_ID).then(() => {
+    showToast('UPI ID copied!', 'success');
+  }).catch(() => {
+    showToast('UPI ID: ' + STORE_UPI_ID, 'info');
+  });
+}
+
+// ─── Card Modal ──────────────────────────────────────────────
+function showCardModal(total) {
+  document.getElementById('cardAmount').textContent = total;
+  document.getElementById('cardModal').style.display = 'flex';
+}
+
+// ─── Credit Modal ────────────────────────────────────────────
+function showCreditModal(total) {
+  document.getElementById('creditAmount').textContent = total;
+  const cname = document.getElementById('customerName').value || 'Walk-in Customer';
+  document.getElementById('creditCustomerName').textContent = cname;
+  document.getElementById('creditModal').style.display = 'flex';
+}
+
+// ─── Close any modal ─────────────────────────────────────────
+function closePaymentModal(id) {
+  document.getElementById(id).style.display = 'none';
+}
+
+// Close on backdrop click
+['upiModal','cardModal','creditModal'].forEach(id => {
+  document.getElementById(id).addEventListener('click', function(e) {
+    if (e.target === this) closePaymentModal(id);
+  });
+});
+
+// ─── Confirm payment and create bill ─────────────────────────
+function confirmPaymentAndBill() {
+  // Add credit note to bill notes if credit payment
+  const method = document.getElementById('paymentMethod').value;
+  if (method === 'credit') {
+    const note = document.getElementById('creditNote').value;
+    const existingNotes = document.getElementById('billNotes').value;
+    if (note && !existingNotes) document.getElementById('billNotes').value = note;
+  }
+  // Close all modals
+  ['upiModal','cardModal','creditModal'].forEach(id => {
+    document.getElementById(id).style.display = 'none';
+  });
+  // Generate the bill
+  generateBill();
+}
+
+// ─── Close modals on ESC ────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    ['upiModal','cardModal','creditModal'].forEach(id => {
+      document.getElementById(id).style.display = 'none';
+    });
+  }
+});
+</script>
+
+{% endblock %}

@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Purchase Orders{% endblock %}
+{% block breadcrumb %}📋 Purchase Orders{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div><h1>📋 Purchase Orders</h1><p>{{ orders|length }} orders</p></div>
+  <div class="page-header-actions">
+    <a href="{{ url_for('create_po') }}" class="btn btn-primary">➕ New PO</a>
+  </div>
+</div>
+<div class="table-container">
+<table class="data-table">
+  <thead><tr><th>PO Number</th><th>Supplier</th><th>Items</th><th>Total Value</th><th>Status</th><th>Created</th><th>Expected</th><th>Actions</th></tr></thead>
+  <tbody>
+  {% for o in orders %}
+  <tr>
+    <td><code style="font-size:11px">{{ o.po_number }}</code></td>
+    <td><strong>{{ o.supplier_name or '—' }}</strong></td>
+    <td>{{ o.item_count or 0 }}</td>
+    <td><strong style="color:var(--brand)">₹{{ "%.2f"|format(o.total_value or 0) }}</strong></td>
+    <td>
+      {% if o.status=='pending' %}<span class="badge badge-warning">Pending</span>
+      {% elif o.status=='ordered' %}<span class="badge badge-info">Ordered</span>
+      {% elif o.status=='received' %}<span class="badge badge-success">Received</span>
+      {% else %}<span class="badge badge-gray">{{ o.status }}</span>{% endif %}
+    </td>
+    <td style="font-size:12px">{{ o.created_at[:10] if o.created_at else '—' }}</td>
+    <td style="font-size:12px">{{ o.expected_date or '—' }}</td>
+    <td>
+      <a href="{{ url_for('view_po', poid=o.id) }}" class="btn btn-xs btn-outline">View</a>
+      {% if o.status in ['pending','ordered'] and session.role in ['admin','manager'] %}
+      <form method="POST" action="{{ url_for('receive_po', poid=o.id) }}" style="display:inline">
+        <button type="submit" class="btn btn-xs btn-success" onclick="return confirm('Mark as received?')">✓ Receive</button>
+      </form>
+      {% endif %}
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="8" style="text-align:center;padding:40px;color:var(--text-muted)"><span style="font-size:40px;display:block;margin-bottom:10px">📋</span>No purchase orders yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

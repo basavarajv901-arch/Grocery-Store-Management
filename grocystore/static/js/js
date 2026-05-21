@@ -1,0 +1,14 @@
+async function startCamera() {
+    try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: "environment" } // rear camera
+        });
+
+        const video = document.getElementById("video");
+        video.srcObject = stream;
+        video.play();
+
+    } catch (err) {
+        console.error("Camera error:", err);
+    }
+}

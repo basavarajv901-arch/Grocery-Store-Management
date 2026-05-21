@@ -1,0 +1,301 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block breadcrumb %}📊 Dashboard{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>📊 Dashboard</h1>
+    <p>Welcome back, <strong>{{ session.get('full_name', session.user) }}</strong> · {{ now.strftime('%A, %d %B %Y') }}</p>
+  </div>
+  <div class="page-header-actions">
+    <a href="{{ url_for('billing') }}" class="btn btn-primary">🧾 New Bill</a>
+    <a href="{{ url_for('reports') }}" class="btn btn-ghost">📈 Reports</a>
+    {% if stats.low_stock > 0 or stats.expired > 0 %}
+    <a href="{{ url_for('alerts') }}" class="btn btn-warning">🔔 {{ stats.low_stock + stats.expired }} Alerts</a>
+    {% endif %}
+  </div>
+</div>
+
+<!-- ── STAT CARDS ── -->
+<div class="stats-grid">
+  <div class="stat-card blue">
+    <span class="stat-icon">📦</span>
+    <div><div class="stat-label">Products</div><div class="stat-value">{{ stats.total_products }}</div><div class="stat-footer">Active in stock</div></div>
+  </div>
+  <div class="stat-card green">
+    <span class="stat-icon">💰</span>
+    <div><div class="stat-label">Today's Sales</div><div class="stat-value">₹{{ "%.0f"|format(stats.today_sales) }}</div><div class="stat-footer">{{ stats.today_bills }} bills today</div></div>
+  </div>
+  <div class="stat-card purple">
+    <span class="stat-icon">📅</span>
+    <div><div class="stat-label">Month Revenue</div><div class="stat-value">₹{{ "%.0f"|format(stats.month_sales) }}</div><div class="stat-footer">{{ stats.total_bills }} total bills</div></div>
+  </div>
+  <div class="stat-card cyan">
+    <span class="stat-icon">👥</span>
+    <div><div class="stat-label">Customers</div><div class="stat-value">{{ stats.total_customers }}</div><div class="stat-footer">Registered members</div></div>
+  </div>
+  <div class="stat-card amber">
+    <span class="stat-icon">⚠️</span>
+    <div><div class="stat-label">Low Stock</div><div class="stat-value">{{ stats.low_stock }}</div><div class="stat-footer">{{ stats.expiring }} expiring soon</div></div>
+  </div>
+  <div class="stat-card red">
+    <span class="stat-icon">🔴</span>
+    <div><div class="stat-label">Expired</div><div class="stat-value">{{ stats.expired }}</div><div class="stat-footer">Need removal</div></div>
+  </div>
+</div>
+
+<!-- ── CHARTS ROW ── -->
+<div class="dash-grid" style="margin-bottom:20px">
+  <!-- Weekly Sales Chart -->
+  <div class="card">
+    <div class="card-header">
+      📈 Weekly Sales Trend
+      <span style="font-size:12px;color:var(--text-muted);font-weight:400">Last 7 days</span>
+    </div>
+    <div class="card-body">
+      <div class="chart-container">
+        <canvas id="salesChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Products Chart -->
+  <div class="card">
+    <div class="card-header">
+      🏆 Top Products (30 days)
+      <span style="font-size:12px;color:var(--text-muted);font-weight:400">By revenue</span>
+    </div>
+    <div class="card-body">
+      <div class="chart-container">
+        <canvas id="topProductsChart"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── MIDDLE ROW ── -->
+<div class="dash-grid-3" style="margin-bottom:20px">
+  <!-- Recent Bills -->
+  <div class="card">
+    <div class="card-header">
+      🕑 Recent Bills
+      <a href="{{ url_for('reports') }}" class="btn btn-xs btn-ghost">View All</a>
+    </div>
+    <div style="overflow:auto">
+    {% if recent_bills %}
+    <table class="data-table">
+      <thead><tr><th>Bill</th><th>Customer</th><th>Total</th><th>Pay</th></tr></thead>
+      <tbody>
+      {% for b in recent_bills %}
+      <tr>
+        <td><a href="{{ url_for('invoice', bid=b.id) }}" style="font-family:var(--mono);font-size:11px;color:var(--brand);font-weight:700">{{ b.bill_number[-10:] }}</a></td>
+        <td style="font-size:12px">{{ b.customer_name[:16] }}</td>
+        <td><strong class="text-success">₹{{ "%.0f"|format(b.total) }}</strong></td>
+        <td><span class="badge badge-info" style="font-size:10px">{{ (b.payment_method or 'cash')|upper }}</span></td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state" style="padding:24px"><span class="empty-state-icon">🧾</span><p>No bills yet today</p></div>
+    {% endif %}
+    </div>
+  </div>
+
+  <!-- Low Stock -->
+  <div class="card">
+    <div class="card-header">
+      📉 Low Stock Alert
+      <a href="{{ url_for('alerts') }}" class="btn btn-xs btn-ghost">All Alerts</a>
+    </div>
+    {% if low_stock_items %}
+    <table class="data-table">
+      <thead><tr><th>Product</th><th>Stock</th><th>Alert</th></tr></thead>
+      <tbody>
+      {% for p in low_stock_items %}
+      <tr class="{% if p.stock == 0 %}danger-row{% else %}warning-row{% endif %}">
+        <td>
+          <span style="font-size:18px">{{ p.image_emoji or '📦' }}</span>
+          <strong style="font-size:12px;margin-left:6px">{{ p.name[:20] }}</strong>
+        </td>
+        <td><strong class="text-{{ 'danger' if p.stock==0 else 'warning' }}">{{ p.stock }} {{ p.unit }}</strong></td>
+        <td style="font-size:11px;color:var(--text-muted)">≤{{ p.low_stock_alert }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state" style="padding:24px"><span class="empty-state-icon">✅</span><p>All stock levels OK</p></div>
+    {% endif %}
+  </div>
+
+  <!-- Expiry Alerts -->
+  <div class="card">
+    <div class="card-header">
+      📅 Expiry Alerts
+      <a href="{{ url_for('alerts') }}" class="btn btn-xs btn-ghost">All</a>
+    </div>
+    {% if expiring_items %}
+    <table class="data-table">
+      <thead><tr><th>Product</th><th>Expiry</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for p in expiring_items %}
+      {% set status = 'expired' if p.expiry_date < today_s else 'expiring_soon' %}
+      <tr class="{{ 'danger-row' if status=='expired' else 'warning-row' }}">
+        <td style="font-size:12px"><strong>{{ p.name[:18] }}</strong></td>
+        <td style="font-family:var(--mono);font-size:11px">{{ p.expiry_date }}</td>
+        <td>
+          {% if status == 'expired' %}<span class="badge badge-danger">Expired</span>
+          {% else %}<span class="badge badge-warning">Soon</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state" style="padding:24px"><span class="empty-state-icon">✅</span><p>No expiry alerts</p></div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- ── BOTTOM ROW ── -->
+<div class="dash-grid">
+  <!-- Top Products table -->
+  <div class="card">
+    <div class="card-header">🏆 Best Sellers (Last 30 Days)</div>
+    {% if top_products %}
+    <table class="data-table">
+      <thead><tr><th>#</th><th>Product</th><th>Qty Sold</th><th>Revenue</th><th>Bar</th></tr></thead>
+      <tbody>
+      {% set max_amt = top_products[0].amt if top_products else 1 %}
+      {% for p in top_products %}
+      <tr>
+        <td style="color:var(--text-muted);font-weight:700">{{ loop.index }}</td>
+        <td><strong>{{ p.product_name }}</strong></td>
+        <td>{{ "%.1f"|format(p.qty) }}</td>
+        <td><strong class="text-success">₹{{ "%.0f"|format(p.amt) }}</strong></td>
+        <td style="width:80px">
+          <div style="background:var(--divider);border-radius:4px;height:8px;overflow:hidden">
+            <div style="background:var(--brand);height:100%;width:{{ (p.amt/max_amt*100)|int }}%;border-radius:4px;transition:.3s"></div>
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state" style="padding:24px"><span class="empty-state-icon">📊</span><p>No sales data yet</p></div>
+    {% endif %}
+  </div>
+
+  <!-- Activity Log -->
+  <div class="card">
+    <div class="card-header">
+      🕵️ Recent Activity
+      <a href="{{ url_for('users') }}" class="btn btn-xs btn-ghost">Full Log</a>
+    </div>
+    <div style="overflow:auto;max-height:280px">
+    {% if recent_activity %}
+    <table class="data-table">
+      <thead><tr><th>User</th><th>Action</th><th>Time</th></tr></thead>
+      <tbody>
+      {% for a in recent_activity %}
+      <tr>
+        <td><span class="user-avatar" style="width:24px;height:24px;font-size:10px;display:inline-flex">{{ a.user[0]|upper }}</span> <strong style="font-size:12px">{{ a.user }}</strong></td>
+        <td>
+          <span style="font-size:11px">
+            {% if 'BILL' in a.action %}<span class="badge badge-success">{{ a.action }}</span>
+            {% elif 'LOGIN' in a.action %}<span class="badge badge-info">{{ a.action }}</span>
+            {% elif 'DELETE' in a.action %}<span class="badge badge-danger">{{ a.action }}</span>
+            {% elif 'RETURN' in a.action %}<span class="badge badge-warning">{{ a.action }}</span>
+            {% else %}<span class="badge badge-gray">{{ a.action }}</span>{% endif %}
+          </span>
+          <div style="font-size:10px;color:var(--text-muted);margin-top:2px">{{ (a.details or '')[:40] }}</div>
+        </td>
+        <td style="font-size:10px;color:var(--text-muted);white-space:nowrap">{{ a.created_at[11:16] if a.created_at else '' }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state" style="padding:24px"><span class="empty-state-icon">🕵️</span><p>No activity yet</p></div>
+    {% endif %}
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+const isDark = document.documentElement.dataset.theme === 'dark';
+const gridColor = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
+const textColor = isDark ? '#8b949e' : '#64748b';
+
+Chart.defaults.font.family = 'Inter, sans-serif';
+Chart.defaults.font.size = 12;
+Chart.defaults.color = textColor;
+
+// Weekly Sales
+const salesData = {{ weekly_sales | tojson }};
+const labels = salesData.map(r => {
+  const d = new Date(r.d);
+  return d.toLocaleDateString('en-IN', {weekday:'short', day:'numeric'});
+});
+const values = salesData.map(r => r.t || 0);
+
+new Chart(document.getElementById('salesChart'), {
+  type: 'line',
+  data: {
+    labels,
+    datasets: [{
+      label: 'Sales (₹)',
+      data: values,
+      fill: true,
+      backgroundColor: 'rgba(79,70,229,0.12)',
+      borderColor: '#4f46e5',
+      borderWidth: 2.5,
+      tension: 0.4,
+      pointBackgroundColor: '#4f46e5',
+      pointRadius: 4,
+      pointHoverRadius: 7,
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => '₹ ' + ctx.parsed.y.toFixed(0) } } },
+    scales: {
+      x: { grid: { color: gridColor }, ticks: { color: textColor } },
+      y: { grid: { color: gridColor }, ticks: { color: textColor, callback: v => '₹'+v } }
+    }
+  }
+});
+
+// Top Products
+const topData = {{ top_products | tojson }};
+if (topData.length) {
+  new Chart(document.getElementById('topProductsChart'), {
+    type: 'bar',
+    data: {
+      labels: topData.map(p => p.product_name.split(' ').slice(0,2).join(' ')),
+      datasets: [{
+        label: 'Revenue (₹)',
+        data: topData.map(p => p.amt),
+        backgroundColor: ['#4f46e5','#7c3aed','#2563eb','#059669','#d97706'],
+        borderRadius: 8,
+        borderSkipped: false,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => '₹ ' + ctx.parsed.y.toFixed(0) } } },
+      scales: {
+        x: { grid: { display: false }, ticks: { color: textColor } },
+        y: { grid: { color: gridColor }, ticks: { color: textColor, callback: v => '₹'+v } }
+      }
+    }
+  });
+}
+</script>
+{% endblock %}

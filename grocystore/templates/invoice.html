@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% block title %}Invoice {{ bill.bill_number }}{% endblock %}
+{% block breadcrumb %}🧾 Invoice {{ bill.bill_number }}{% endblock %}
+{% block content %}
+
+<div class="page-header no-print">
+  <div>
+    <h1>🧾 Invoice</h1>
+    <p>{{ bill.bill_number }} · {{ bill.created_at[:16] }}</p>
+  </div>
+  <div class="page-header-actions">
+    <button onclick="window.print()" class="btn btn-primary">🖨️ Print</button>
+    <a href="{{ url_for('billing') }}" class="btn btn-ghost">+ New Bill</a>
+    <a href="{{ url_for('reports') }}" class="btn btn-ghost">📈 Reports</a>
+  </div>
+</div>
+
+<!-- Share Panel -->
+<div class="share-panel no-print">
+  <div class="share-header">
+    <h3>📲 Share Bill with Customer</h3>
+    <p>Send invoice via WhatsApp, SMS, or copy the link</p>
+  </div>
+  <div class="share-body">
+    <div class="mobile-field">
+      <span class="mobile-prefix">🇮🇳 +91</span>
+      <input type="tel" id="mobileInput" maxlength="10" placeholder="Customer mobile number"
+             value="{{ bill.customer_mobile[3:] if bill.customer_mobile and bill.customer_mobile.startswith('+91') else (bill.customer_mobile or '') }}"
+             oninput="this.value=this.value.replace(/\D/g,'').slice(0,10)">
+      <button class="btn btn-sm btn-primary" onclick="saveMobile()" id="saveBtn">Save</button>
+    </div>
+    <div id="mobileStatus" style="font-size:12px;font-weight:600;min-height:18px;margin-bottom:10px"></div>
+
+    <div class="share-buttons">
+      <button class="share-btn whatsapp" onclick="shareWhatsApp()">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
+        WhatsApp
+      </button>
+      <button class="share-btn sms" onclick="shareSMS()">💬 SMS</button>
+      <button class="share-btn copy" onclick="copyLink()" id="copyBtn">🔗 Copy Link</button>
+      <button class="share-btn email" onclick="shareEmail()">✉️ Email</button>
+    </div>
+
+    <div class="qr-section">
+      <div id="qrCode"></div>
+      <div>
+        <div style="font-size:13px;font-weight:600;color:var(--text-primary)">QR Code</div>
+        <div style="font-size:12px;color:var(--text-muted)">Customer can scan to view invoice</div>
+        <div style="font-size:11px;color:var(--text-muted);margin-top:4px;font-family:var(--mono)">{{ request.host_url.rstrip('/') }}/billing/invoice/{{ bill.id }}</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Invoice -->
+<div class="invoice-box" id="invoice">
+  <div class="invoice-header">
+    <div class="invoice-store">
+      <div style="font-size:32px;margin-bottom:6px">🛒</div>
+      <h2>GroceryPro</h2>
+      <p>Smart Grocery Management System</p>
+      <p>The National College, Basavanagudi, Bangalore — 560 004</p>
+      <p>📞 +91 80 2661 0000 &nbsp;|&nbsp; GSTIN: 29XXXXX1234X1ZX</p>
+    </div>
+    <div class="invoice-meta">
+      <div class="invoice-badge">TAX INVOICE</div>
+      <table>
+        <tr><td>Invoice No</td><td><strong>{{ bill.bill_number }}</strong></td></tr>
+        <tr><td>Date & Time</td><td>{{ bill.created_at }}</td></tr>
+        <tr><td>Customer</td><td><strong>{{ bill.customer_name }}</strong></td></tr>
+        {% if bill.customer_mobile %}<tr><td>Mobile</td><td>{{ bill.customer_mobile }}</td></tr>{% endif %}
+        <tr><td>Payment</td><td><strong>{{ (bill.payment_method or 'Cash')|upper }}</strong></td></tr>
+        <tr><td>Cashier</td><td>{{ bill.created_by }}</td></tr>
+        {% if bill.loyalty_points_earned %}<tr><td>Points Earned</td><td><strong style="color:#d97706">+{{ bill.loyalty_points_earned }} ⭐</strong></td></tr>{% endif %}
+      </table>
+    </div>
+  </div>
+
+  <table class="invoice-table">
+    <thead>
+      <tr>
+        <th>#</th><th>Product</th><th>HSN</th><th>Qty</th>
+        <th>Unit Price</th><th>GST %</th><th>GST Amt</th><th>Amount</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for item in items %}
+    <tr>
+      <td style="color:#94a3b8">{{ loop.index }}</td>
+      <td><strong>{{ item.product_name }}</strong></td>
+      <td style="font-size:11px;color:#94a3b8">—</td>
+      <td>{{ item.quantity }}</td>
+      <td>₹{{ "%.2f"|format(item.price) }}</td>
+      <td>{{ item.gst_percent|default(0) }}%</td>
+      <td>₹{{ "%.2f"|format(item.gst_amount|default(0)) }}</td>
+      <td><strong>₹{{ "%.2f"|format(item.subtotal) }}</strong></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+    <tfoot>
+      <tr><td colspan="7" style="text-align:right;padding:10px 14px;font-size:13px;color:#64748b">Subtotal</td><td style="padding:10px 14px">₹{{ "%.2f"|format(bill.subtotal or bill.total) }}</td></tr>
+      {% if bill.discount_amount and bill.discount_amount > 0 %}
+      <tr><td colspan="7" style="text-align:right;padding:6px 14px;font-size:13px;color:#ef4444">Discount{% if bill.discount_type=='pct' %} ({{ bill.discount_value }}%){% endif %}</td><td style="padding:6px 14px;color:#ef4444">-₹{{ "%.2f"|format(bill.discount_amount) }}</td></tr>
+      {% endif %}
+      {% if bill.gst_amount and bill.gst_amount > 0 %}
+      <tr><td colspan="7" style="text-align:right;padding:6px 14px;font-size:13px;color:#64748b">Total GST</td><td style="padding:6px 14px">₹{{ "%.2f"|format(bill.gst_amount) }}</td></tr>
+      {% endif %}
+      {% if bill.loyalty_points_used and bill.loyalty_points_used > 0 %}
+      <tr><td colspan="7" style="text-align:right;padding:6px 14px;font-size:13px;color:#10b981">Loyalty Discount ({{ bill.loyalty_points_used }} pts)</td><td style="padding:6px 14px;color:#10b981">-₹{{ "%.2f"|format(bill.loyalty_points_used * 0.10) }}</td></tr>
+      {% endif %}
+      <tr class="grand-row"><td colspan="7">GRAND TOTAL</td><td>₹{{ "%.2f"|format(bill.total) }}</td></tr>
+    </tfoot>
+  </table>
+
+  {% if bill.notes %}
+  <div style="background:#f8fafc;border-radius:8px;padding:12px 16px;margin-bottom:16px;font-size:13px;color:#64748b">
+    <strong>📝 Notes:</strong> {{ bill.notes }}
+  </div>
+  {% endif %}
+
+  <div class="invoice-footer">
+    <p style="font-size:14px;font-weight:600;color:#0f172a;margin-bottom:4px">Thank you for shopping with GroceryPro! 🙏</p>
+    <p>This is a computer-generated invoice. No signature required.</p>
+    {% if bill.loyalty_points_earned %}
+    <p style="margin-top:6px;color:#d97706;font-weight:600">⭐ You earned {{ bill.loyalty_points_earned }} loyalty points on this purchase!</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+const BILL_ID = {{ bill.id }};
+const BILL_NO = "{{ bill.bill_number }}";
+const BILL_TOTAL = "₹{{ '%.2f'|format(bill.total) }}";
+const INVOICE_URL = window.location.href.split('?')[0];
+
+new QRCode(document.getElementById('qrCode'),{text:INVOICE_URL,width:80,height:80,colorDark:'#4f46e5',colorLight:'#ffffff',correctLevel:QRCode.CorrectLevel.M});
+
+function setStatus(msg,type){
+  const s=document.getElementById('mobileStatus');
+  s.textContent=msg;
+  s.style.color=type==='ok'?'var(--success)':type==='err'?'var(--danger)':'var(--info)';
+}
+
+async function saveMobile(){
+  const m=document.getElementById('mobileInput').value.trim();
+  if(m && !/^\d{10}$/.test(m)){ setStatus('Enter a valid 10-digit number','err'); return; }
+  const btn=document.getElementById('saveBtn');
+  btn.textContent='…'; btn.disabled=true;
+  const res=await fetch('/billing/share/'+BILL_ID,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mobile:m?'+91'+m:''})});
+  const d=await res.json();
+  btn.textContent='Save'; btn.disabled=false;
+  setStatus(d.ok?'✓ Saved successfully':'Error','ok');
+}
+
+function getMobile(){ return document.getElementById('mobileInput').value.trim(); }
+
+function shareWhatsApp(){
+  const m=getMobile();
+  const msg=encodeURIComponent(`🛒 *GroceryPro*\nYour bill *${BILL_NO}* — Total: *${BILL_TOTAL}*\nView invoice: ${INVOICE_URL}`);
+  window.open(m?`https://wa.me/91${m}?text=${msg}`:`https://wa.me/?text=${msg}`,'_blank');
+}
+
+function shareSMS(){
+  const m=getMobile();
+  if(!m||!/^\d{10}$/.test(m)){ setStatus('Enter mobile for SMS','err'); return; }
+  window.location.href=`sms:+91${m}?body=${encodeURIComponent(`GroceryPro: Bill ${BILL_NO} | Total ${BILL_TOTAL} | ${INVOICE_URL}`)}`;
+}
+
+async function copyLink(){
+  try{ await navigator.clipboard.writeText(INVOICE_URL); }
+  catch(e){ const t=document.createElement('textarea');t.value=INVOICE_URL;document.body.appendChild(t);t.select();document.execCommand('copy');document.body.removeChild(t); }
+  const btn=document.getElementById('copyBtn');
+  btn.classList.add('copied'); btn.textContent='✓ Copied!';
+  setTimeout(()=>{btn.classList.remove('copied');btn.textContent='🔗 Copy Link';},2500);
+}
+
+function shareEmail(){
+  const sub=encodeURIComponent(`Invoice ${BILL_NO} from GroceryPro`);
+  const body=encodeURIComponent(`Dear Customer,\n\nBill No: ${BILL_NO}\nTotal: ${BILL_TOTAL}\n\nView invoice: ${INVOICE_URL}\n\nThank you,\nGroceryPro Team`);
+  window.location.href=`mailto:?subject=${sub}&body=${body}`;
+}
+</script>
+{% endblock %}

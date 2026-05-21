@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% block title %}Products{% endblock %}
+{% block breadcrumb %}📦 Products{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>📦 Products</h1>
+    <p>{{ products|length }} products found</p>
+  </div>
+  <div class="page-header-actions">
+    {% if session.role in ['admin','manager'] %}
+    <a href="{{ url_for('add_product') }}" class="btn btn-primary">➕ Add Product</a>
+    {% endif %}
+    <a href="{{ url_for('alerts') }}" class="btn btn-ghost">🔔 Alerts</a>
+  </div>
+</div>
+
+<form method="GET" class="filter-bar">
+  <input type="text" name="search" value="{{ search }}" placeholder="🔍 Name, barcode, brand…">
+  <select name="category">
+    <option value="">All Categories</option>
+    {% for c in categories %}<option value="{{ c.category }}" {% if selected_category==c.category %}selected{% endif %}>{{ c.category }}</option>{% endfor %}
+  </select>
+  <select name="expiry">
+    <option value="" {% if not expiry_filter %}selected{% endif %}>All Expiry</option>
+    <option value="expiring" {% if expiry_filter=='expiring' %}selected{% endif %}>⚠️ Expiring (≤30d)</option>
+    <option value="expired"  {% if expiry_filter=='expired'  %}selected{% endif %}>🔴 Expired</option>
+  </select>
+  <select name="stock">
+    <option value="" {% if not stock_filter %}selected{% endif %}>All Stock</option>
+    <option value="low" {% if stock_filter=='low' %}selected{% endif %}>⚠️ Low Stock</option>
+    <option value="out" {% if stock_filter=='out' %}selected{% endif %}>❌ Out of Stock</option>
+  </select>
+  <button type="submit" class="btn btn-primary">Filter</button>
+  <a href="{{ url_for('products') }}" class="btn btn-ghost">Reset</a>
+</form>
+
+<!-- Visual Card Grid -->
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px;margin-bottom:24px">
+{% for p in products %}
+<div class="card" style="border-color:{% if p.expiry_status=='expired' %}var(--danger){% elif p.expiry_status=='expiring_soon' %}var(--warning){% elif p.stock<=p.low_stock_alert %}var(--warning){% else %}var(--card-border){% endif %};transition:all .18s" onmouseover="this.style.transform='translateY(-3px)';this.style.boxShadow='var(--shadow)'" onmouseout="this.style.transform='';this.style.boxShadow=''">
+  <!-- Image area -->
+  <div style="height:90px;background:{{ p.image_color or '#f0f4ff' }};display:flex;align-items:center;justify-content:center;font-size:48px;position:relative;border-radius:12px 12px 0 0">
+    {{ p.image_emoji or '🛒' }}
+    {% if p.expiry_status=='expired' %}
+    <span style="position:absolute;top:6px;left:6px;background:var(--danger);color:white;font-size:9px;font-weight:800;padding:2px 8px;border-radius:10px">EXPIRED</span>
+    {% elif p.expiry_status=='expiring_soon' %}
+    <span style="position:absolute;top:6px;left:6px;background:var(--warning);color:white;font-size:9px;font-weight:800;padding:2px 8px;border-radius:10px">EXPIRING</span>
+    {% endif %}
+    {% if p.stock<=p.low_stock_alert %}
+    <span style="position:absolute;top:6px;right:6px;background:var(--warning);color:white;font-size:9px;font-weight:800;padding:2px 8px;border-radius:10px">{{ 'OUT' if p.stock==0 else 'LOW' }}</span>
+    {% endif %}
+  </div>
+  <div class="card-body" style="padding:12px">
+    <div style="font-size:13px;font-weight:700;margin-bottom:2px;line-height:1.3">{{ p.name }}</div>
+    {% if p.brand %}<div style="font-size:11px;color:var(--text-muted)">{{ p.brand }}</div>{% endif %}
+    <div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0">
+      <span style="font-size:16px;font-weight:800;color:var(--brand)">₹{{ "%.0f"|format(p.price) }}</span>
+      {% if p.mrp and p.mrp>p.price %}
+      <span style="font-size:11px;text-decoration:line-through;color:var(--text-muted)">₹{{ "%.0f"|format(p.mrp) }}</span>
+      {% endif %}
+    </div>
+    <div style="font-size:11px;color:var(--text-secondary);display:flex;justify-content:space-between;margin-bottom:4px">
+      <span>Stock: <strong>{{ p.stock }} {{ p.unit }}</strong></span>
+      <span>GST: {{ p.gst_percent|int }}%</span>
+    </div>
+    {% if p.expiry_date %}
+    <div class="tile-expiry {% if p.expiry_status=='expired' %}expiry-expired{% elif p.expiry_status=='expiring_soon' %}expiry-soon{% else %}expiry-ok{% endif %}" style="margin:4px 0">
+      Exp: {{ p.expiry_date }}
+    </div>
+    {% endif %}
+    {% if p.barcode %}<div style="font-size:10px;color:var(--text-muted);font-family:var(--mono)">{{ p.barcode }}</div>{% endif %}
+    {% if session.role in ['admin','manager'] %}
+    <div style="display:flex;gap:5px;margin-top:10px;flex-wrap:wrap">
+      <a href="{{ url_for('edit_product', pid=p.id) }}" class="btn btn-xs btn-outline" style="flex:1;justify-content:center">✏️ Edit</a>
+      <form method="POST" action="{{ url_for('delete_product', pid=p.id) }}" style="display:inline" onsubmit="return confirm('Delete {{ p.name }}?')">
+        <button type="submit" class="btn btn-xs btn-danger">🗑</button>
+      </form>
+    </div>
+    <form method="POST" action="{{ url_for('restock_product', pid=p.id) }}" style="display:flex;gap:5px;margin-top:6px">
+      <input type="number" name="qty" placeholder="Add stock" min="1" style="flex:1;padding:4px 8px;border:1.5px solid var(--input-border);border-radius:6px;font-size:12px;background:var(--input-bg);color:var(--text-primary)">
+      <button type="submit" class="btn btn-xs btn-success">+Stock</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+{% else %}
+<div class="empty-state" style="grid-column:1/-1">
+  <span class="empty-state-icon">📦</span>
+  <p>No products found matching your filters.</p>
+  {% if session.role in ['admin','manager'] %}<a href="{{ url_for('add_product') }}" class="btn btn-primary" style="margin-top:14px">➕ Add First Product</a>{% endif %}
+</div>
+{% endfor %}
+</div>
+
+<!-- Table view -->
+<div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);margin-bottom:10px">📋 Detailed Table View</div>
+<div class="table-container">
+<table class="data-table">
+  <thead>
+    <tr>
+      <th>Product</th><th>Barcode</th><th>Category</th><th>Sell Price</th><th>MRP</th>
+      <th>Cost</th><th>GST</th><th>Stock</th><th>Mfg Date</th><th>Expiry</th><th>Status</th><th>Supplier</th>
+      {% if session.role in ['admin','manager'] %}<th>Actions</th>{% endif %}
+    </tr>
+  </thead>
+  <tbody>
+  {% for p in products %}
+  <tr class="{% if p.expiry_status=='expired' %}danger-row{% elif p.expiry_status=='expiring_soon' or (p.stock<=p.low_stock_alert) %}warning-row{% endif %}">
+    <td>
+      <div style="display:flex;align-items:center;gap:8px">
+        <span style="font-size:22px">{{ p.image_emoji or '📦' }}</span>
+        <div>
+          <strong>{{ p.name }}</strong>
+          {% if p.brand %}<br><small style="color:var(--text-muted)">{{ p.brand }}</small>{% endif %}
+          {% if p.batch_no %}<br><small style="color:var(--text-muted)">Batch: {{ p.batch_no }}</small>{% endif %}
+        </div>
+      </div>
+    </td>
+    <td><code>{{ p.barcode or '—' }}</code></td>
+    <td><span class="badge badge-info">{{ p.category }}</span></td>
+    <td><strong style="color:var(--brand)">₹{{ "%.2f"|format(p.price) }}</strong></td>
+    <td>{% if p.mrp %}<span style="text-decoration:line-through;color:var(--text-muted)">₹{{ "%.2f"|format(p.mrp) }}</span>{% else %}—{% endif %}</td>
+    <td>{% if p.cost_price %}₹{{ "%.2f"|format(p.cost_price) }}{% else %}—{% endif %}</td>
+    <td>{{ p.gst_percent|int }}%</td>
+    <td class="{% if p.stock<=p.low_stock_alert %}text-warning fw-800{% endif %}">{{ p.stock }} {{ p.unit }}</td>
+    <td style="font-size:12px;font-family:var(--mono)">{{ p.manufacture_date or '—' }}</td>
+    <td style="font-size:12px;font-family:var(--mono)">{{ p.expiry_date or '—' }}</td>
+    <td>
+      {% if p.expiry_status=='expired' %}<span class="badge badge-danger">Expired</span>
+      {% elif p.expiry_status=='expiring_soon' %}<span class="badge badge-warning">Expiring</span>
+      {% elif p.expiry_status=='ok' %}<span class="badge badge-success">Fresh</span>
+      {% else %}—{% endif %}
+    </td>
+    <td style="font-size:12px">{{ p.supplier_name or '—' }}</td>
+    {% if session.role in ['admin','manager'] %}
+    <td>
+      <div style="display:flex;gap:5px;flex-wrap:wrap">
+        <a href="{{ url_for('edit_product', pid=p.id) }}" class="btn btn-xs btn-outline">Edit</a>
+        <form method="POST" action="{{ url_for('delete_product', pid=p.id) }}" style="display:inline" onsubmit="return confirm('Delete?')">
+          <button type="submit" class="btn btn-xs btn-danger">Del</button>
+        </form>
+      </div>
+    </td>
+    {% endif %}
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

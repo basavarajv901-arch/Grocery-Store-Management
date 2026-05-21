@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{% block title %}GroceryPro{% endblock %} — Smart Grocery Management</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛒</text></svg>">
+</head>
+<body>
+
+{% if 'user' in session %}
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-brand">
+    <span class="brand-logo">🛒</span>
+    <div class="brand-text">
+      <span class="brand-name">GroceryPro</span>
+      <span class="brand-sub">Management System</span>
+    </div>
+    <button class="sidebar-toggle" onclick="toggleSidebar()">☰</button>
+  </div>
+
+  <div class="sidebar-user">
+    <div class="user-avatar">{{ session.user[0]|upper }}</div>
+    <div class="user-info">
+      <div class="user-name">{{ session.get('full_name', session.user) }}</div>
+      <span class="user-role-badge role-{{ session.role }}">{{ session.role|upper }}</span>
+    </div>
+  </div>
+
+  <nav class="sidebar-nav">
+    <div class="nav-section-label">Main</div>
+    <a href="{{ url_for('dashboard') }}" class="nav-item {% if request.endpoint=='dashboard' %}active{% endif %}">
+      <span class="nav-icon">📊</span><span class="nav-label">Dashboard</span>
+    </a>
+    <a href="{{ url_for('billing') }}" class="nav-item {% if 'bill' in request.endpoint or 'invoice' in request.endpoint %}active{% endif %}">
+      <span class="nav-icon">🧾</span><span class="nav-label">New Bill</span>
+    </a>
+
+    <div class="nav-section-label">Inventory</div>
+    <a href="{{ url_for('products') }}" class="nav-item {% if 'product' in request.endpoint %}active{% endif %}">
+      <span class="nav-icon">📦</span><span class="nav-label">Products</span>
+    </a>
+    <a href="{{ url_for('customers') }}" class="nav-item {% if 'customer' in request.endpoint %}active{% endif %}">
+      <span class="nav-icon">👥</span><span class="nav-label">Customers</span>
+    </a>
+    <a href="{{ url_for('returns') }}" class="nav-item {% if 'return' in request.endpoint %}active{% endif %}">
+      <span class="nav-icon">↩️</span><span class="nav-label">Returns</span>
+    </a>
+
+    {% if session.role in ['admin','manager'] %}
+    <div class="nav-section-label">Procurement</div>
+    <a href="{{ url_for('suppliers') }}" class="nav-item {% if 'supplier' in request.endpoint %}active{% endif %}">
+      <span class="nav-icon">🚚</span><span class="nav-label">Suppliers</span>
+    </a>
+    <a href="{{ url_for('purchase_orders') }}" class="nav-item {% if 'purchase' in request.endpoint or request.endpoint=='create_po' %}active{% endif %}">
+      <span class="nav-icon">📋</span><span class="nav-label">Purchase Orders</span>
+    </a>
+    {% endif %}
+
+    <div class="nav-section-label">Analytics</div>
+    <a href="{{ url_for('reports') }}" class="nav-item {% if request.endpoint=='reports' %}active{% endif %}">
+      <span class="nav-icon">📈</span><span class="nav-label">Reports</span>
+    </a>
+    <a href="{{ url_for('alerts') }}" class="nav-item {% if request.endpoint=='alerts' %}active{% endif %}">
+      <span class="nav-icon">🔔</span>
+      <span class="nav-label">Alerts{% if unread_alerts>0 %} <span class="nav-badge">{{ unread_alerts }}</span>{% endif %}</span>
+    </a>
+
+    {% if session.role == 'admin' %}
+    <div class="nav-section-label">Admin</div>
+    <a href="{{ url_for('users') }}" class="nav-item {% if 'user' in request.endpoint %}active{% endif %}">
+      <span class="nav-icon">👤</span><span class="nav-label">Users</span>
+    </a>
+    {% endif %}
+  </nav>
+
+  <div class="sidebar-footer">
+    <button onclick="toggleTheme()" class="theme-btn" id="themeBtn">🌙 <span class="sidebar-footer-text">Dark Mode</span></button>
+    <a href="{{ url_for('logout') }}" class="logout-btn">⬅ <span class="sidebar-footer-text">Logout</span></a>
+  </div>
+</aside>
+
+<div class="topbar" id="topbar">
+  <button class="mobile-menu-btn" onclick="toggleSidebar()">☰</button>
+  <div class="topbar-left">
+    <div class="breadcrumb">{% block breadcrumb %}🏠 Home{% endblock %}</div>
+  </div>
+  <div class="topbar-right">
+    <a href="{{ url_for('billing') }}" class="topbar-btn primary-btn">+ New Bill</a>
+    <a href="{{ url_for('reports') }}" class="topbar-btn ghost-btn">📈</a>
+    <a href="{{ url_for('alerts') }}" class="topbar-btn {% if unread_alerts>0 %}alert-btn{% else %}ghost-btn{% endif %}">
+      🔔{% if unread_alerts>0 %}<span class="alert-count">{{ unread_alerts }}</span>{% endif %}
+    </a>
+    <div class="topbar-clock" id="topClock"></div>
+  </div>
+</div>
+
+<main class="main-content" id="mainContent">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+  <div class="flash-container">
+    {% for cat, msg in messages %}
+    <div class="alert alert-{{ cat }}">
+      <span>{{ '✅' if cat=='success' else '❌' if cat=='danger' else '⚠️' if cat=='warning' else 'ℹ️' }}</span>
+      {{ msg }}
+      <button onclick="this.parentElement.remove()" class="alert-close">×</button>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+
+{% else %}
+{% block auth_content %}{% endblock %}
+{% endif %}
+
+<div class="toast-container" id="toastContainer"></div>
+
+<script>
+function updateClock(){const e=document.getElementById('topClock');if(e)e.textContent=new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'});}
+updateClock();setInterval(updateClock,1000);
+function toggleSidebar(){
+  const s=document.getElementById('sidebar'),m=document.getElementById('mainContent'),t=document.getElementById('topbar');
+  if(window.innerWidth<=768){s.classList.toggle('mobile-open');}
+  else{s.classList.toggle('collapsed');m.classList.toggle('expanded');}
+}
+function toggleTheme(){
+  const h=document.documentElement,d=h.dataset.theme==='dark';
+  h.dataset.theme=d?'light':'dark';localStorage.setItem('theme',h.dataset.theme);
+  const b=document.getElementById('themeBtn');if(b)b.innerHTML=d?'🌙 <span class="sidebar-footer-text">Dark Mode</span>':'☀️ <span class="sidebar-footer-text">Light Mode</span>';
+}
+(function(){
+  const t=localStorage.getItem('theme')||'light';
+  document.documentElement.dataset.theme=t;
+  const b=document.getElementById('themeBtn');
+  if(b)b.innerHTML=t==='dark'?'☀️ <span class="sidebar-footer-text">Light Mode</span>':'🌙 <span class="sidebar-footer-text">Dark Mode</span>';
+})();
+function showToast(msg,type='success'){
+  const c=document.getElementById('toastContainer');
+  const t=document.createElement('div');
+  t.className='toast '+type;
+  const icons={success:'✅',error:'❌',warning:'⚠️',info:'ℹ️'};
+  t.innerHTML=`<span>${icons[type]||'ℹ️'}</span><span>${msg}</span>`;
+  c.appendChild(t);
+  setTimeout(()=>{t.style.opacity='0';t.style.transform='translateX(20px)';t.style.transition='.3s';setTimeout(()=>t.remove(),300);},3000);
+}
+// Auto-dismiss flashes
+setTimeout(()=>{document.querySelectorAll('.flash-container .alert').forEach(a=>{a.style.transition='.5s';a.style.opacity='0';setTimeout(()=>a.remove(),500);});},5000);
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

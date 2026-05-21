@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}PO {{ po.po_number }}{% endblock %}
+{% block breadcrumb %}📋 <a href="{{ url_for('purchase_orders') }}">POs</a> › {{ po.po_number }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>📋 {{ po.po_number }}</h1>
+    <p>{{ po.supplier_name }} · Created {{ po.created_at[:10] if po.created_at else '' }}</p>
+  </div>
+  <div class="page-header-actions">
+    {% if po.status in ['pending','ordered'] and session.role in ['admin','manager'] %}
+    <form method="POST" action="{{ url_for('receive_po', poid=po.id) }}">
+      <button type="submit" class="btn btn-success" onclick="return confirm('Mark as received? This will update stock.')">✓ Mark Received</button>
+    </form>
+    {% endif %}
+    <button onclick="window.print()" class="btn btn-ghost">🖨️ Print</button>
+    <a href="{{ url_for('purchase_orders') }}" class="btn btn-ghost">← Back</a>
+  </div>
+</div>
+<div class="dash-grid">
+  <div class="card">
+    <div class="card-header">📋 Order Details</div>
+    <div class="card-body">
+      <table style="width:100%;font-size:13px">
+        <tr><td style="color:var(--text-muted);padding:5px 0">PO Number</td><td><strong style="font-family:var(--mono)">{{ po.po_number }}</strong></td></tr>
+        <tr><td style="color:var(--text-muted);padding:5px 0">Supplier</td><td><strong>{{ po.supplier_name or '—' }}</strong></td></tr>
+        <tr><td style="color:var(--text-muted);padding:5px 0">Status</td><td>
+          {% if po.status=='pending' %}<span class="badge badge-warning">Pending</span>
+          {% elif po.status=='ordered' %}<span class="badge badge-info">Ordered</span>
+          {% elif po.status=='received' %}<span class="badge badge-success">Received</span>
+          {% else %}<span class="badge badge-gray">{{ po.status }}</span>{% endif %}
+        </td></tr>
+        <tr><td style="color:var(--text-muted);padding:5px 0">Expected</td><td>{{ po.expected_date or '—' }}</td></tr>
+        <tr><td style="color:var(--text-muted);padding:5px 0">Created by</td><td>{{ po.created_by }}</td></tr>
+        {% if po.notes %}<tr><td style="color:var(--text-muted);padding:5px 0">Notes</td><td>{{ po.notes }}</td></tr>{% endif %}
+      </table>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-header">📦 Order Items</div>
+    <table class="data-table">
+      <thead><tr><th>Product</th><th>Qty</th><th>Unit Cost</th><th>Total</th></tr></thead>
+      <tbody>
+      {% for item in items %}
+      <tr>
+        <td><strong>{{ item.product_name }}</strong></td>
+        <td>{{ item.quantity }}</td>
+        <td>₹{{ "%.2f"|format(item.unit_cost) }}</td>
+        <td><strong class="text-success">₹{{ "%.2f"|format(item.total_cost) }}</strong></td>
+      </tr>
+      {% endfor %}
+      <tr style="background:var(--bg)">
+        <td colspan="3" style="text-align:right;font-weight:700;padding:12px 14px">Grand Total</td>
+        <td style="font-size:17px;font-weight:800;color:var(--brand);padding:12px 14px">₹{{ "%.2f"|format(po.total_value or 0) }}</td>
+      </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ action }} Supplier{% endblock %}
+{% block breadcrumb %}🚚 <a href="{{ url_for('suppliers') }}">Suppliers</a> › {{ action }}{% endblock %}
+{% block content %}
+<div class="page-header"><div><h1>🚚 {{ action }} Supplier</h1></div><a href="{{ url_for('suppliers') }}" class="btn btn-ghost">← Back</a></div>
+<div class="form-card">
+  <form method="POST">
+    <div class="form-section">
+      <div class="form-section-title">🏢 Supplier Details</div>
+      <div class="form-row">
+        <div class="form-group"><label>Supplier Name *</label><input type="text" name="name" value="{{ supplier.name if supplier else '' }}" required placeholder="e.g. Fresh Farm Distributors"></div>
+        <div class="form-group"><label>Category / Type</label><input type="text" name="category" value="{{ supplier.category if supplier and supplier.category else '' }}" placeholder="e.g. Dairy, Vegetables"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Contact Person</label><input type="text" name="contact_person" value="{{ supplier.contact_person if supplier and supplier.contact_person else '' }}" placeholder="e.g. Ravi Kumar"></div>
+        <div class="form-group"><label>Phone</label><input type="tel" name="phone" value="{{ supplier.phone if supplier and supplier.phone else '' }}" placeholder="e.g. 9876543210" style="font-family:var(--mono)"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Email</label><input type="email" name="email" value="{{ supplier.email if supplier and supplier.email else '' }}" placeholder="supplier@example.com"></div>
+        <div class="form-group"><label>GSTIN</label><input type="text" name="gstin" value="{{ supplier.gstin if supplier and supplier.gstin else '' }}" placeholder="e.g. 29XXXXX1234X1ZX" style="font-family:var(--mono)"></div>
+      </div>
+      <div class="form-group"><label>Address</label><textarea name="address" placeholder="Full address...">{{ supplier.address if supplier and supplier.address else '' }}</textarea></div>
+    </div>
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary btn-lg">{{ '💾 Save Changes' if action=='Edit' else '➕ Add Supplier' }}</button>
+      <a href="{{ url_for('suppliers') }}" class="btn btn-ghost btn-lg">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

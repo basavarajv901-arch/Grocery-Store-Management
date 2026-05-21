@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% block title %}Reports{% endblock %}
+{% block breadcrumb %}📈 Reports & Analytics{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div><h1>📈 Reports & Analytics</h1><p>{{ from_date }} to {{ to_date }}</p></div>
+  <div class="page-header-actions">
+    <a href="{{ url_for('export_csv', from_date=from_date, to_date=to_date) }}" class="btn btn-success">⬇ Export CSV</a>
+  </div>
+</div>
+
+<!-- Date Filter -->
+<div class="card" style="margin-bottom:20px">
+  <div class="card-body" style="padding:14px 20px">
+    <form method="GET" style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end">
+      <div>
+        <label style="font-size:11px;font-weight:700;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.04em;display:block;margin-bottom:5px">From</label>
+        <input type="date" name="from_date" value="{{ from_date }}" style="border:1.5px solid var(--input-border);border-radius:8px;padding:9px 12px;font-family:var(--font);font-size:14px;background:var(--input-bg);color:var(--text-primary)">
+      </div>
+      <div>
+        <label style="font-size:11px;font-weight:700;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.04em;display:block;margin-bottom:5px">To</label>
+        <input type="date" name="to_date" value="{{ to_date }}" style="border:1.5px solid var(--input-border);border-radius:8px;padding:9px 12px;font-family:var(--font);font-size:14px;background:var(--input-bg);color:var(--text-primary)">
+      </div>
+      <button type="submit" class="btn btn-primary">Filter</button>
+      <a href="{{ url_for('reports') }}" class="btn btn-ghost">This Month</a>
+    </form>
+  </div>
+</div>
+
+<!-- Summary Stats -->
+<div class="report-stats">
+  <div class="report-stat revenue"><div class="report-stat-val">₹{{ "%.2f"|format(total_revenue) }}</div><div class="report-stat-label">Total Revenue</div></div>
+  <div class="report-stat bills"><div class="report-stat-val">{{ total_bills }}</div><div class="report-stat-label">Bills Generated</div></div>
+  <div class="report-stat avg"><div class="report-stat-val">₹{{ "%.2f"|format(avg_bill) }}</div><div class="report-stat-label">Avg Bill Value</div></div>
+  <div class="report-stat gst"><div class="report-stat-val">₹{{ "%.2f"|format(total_gst) }}</div><div class="report-stat-label">Total GST Collected</div></div>
+  <div class="report-stat discount"><div class="report-stat-val">₹{{ "%.2f"|format(total_discount) }}</div><div class="report-stat-label">Discounts Given</div></div>
+</div>
+
+<!-- Charts Row -->
+<div class="dash-grid" style="margin-bottom:20px">
+  <div class="card">
+    <div class="card-header">📅 Daily Sales Trend</div>
+    <div class="card-body"><div class="chart-container"><canvas id="dailyChart"></canvas></div></div>
+  </div>
+  <div class="card">
+    <div class="card-header">💳 Payment Methods</div>
+    <div class="card-body"><div class="chart-container"><canvas id="payChart"></canvas></div></div>
+  </div>
+</div>
+
+<div class="dash-grid" style="margin-bottom:20px">
+  <div class="card">
+    <div class="card-header">🏷️ Sales by Category</div>
+    <div class="card-body"><div class="chart-container"><canvas id="catChart"></canvas></div></div>
+  </div>
+  <div class="card">
+    <div class="card-header">🏆 Top 10 Products</div>
+    <div class="card-body">
+    {% if top_products %}
+    <table class="data-table" style="font-size:12px">
+      <thead><tr><th>#</th><th>Product</th><th>Qty</th><th>Revenue</th></tr></thead>
+      <tbody>
+      {% set max_rev = top_products[0].amt if top_products else 1 %}
+      {% for p in top_products %}
+      <tr>
+        <td style="color:var(--text-muted);font-weight:700">{{ loop.index }}</td>
+        <td><strong>{{ p.product_name }}</strong></td>
+        <td>{{ "%.1f"|format(p.qty) }}</td>
+        <td>
+          <strong class="text-success">₹{{ "%.0f"|format(p.amt) }}</strong>
+          <div style="background:var(--divider);border-radius:3px;height:4px;margin-top:4px">
+            <div style="background:var(--brand);height:100%;width:{{ (p.amt/max_rev*100)|int }}%;border-radius:3px"></div>
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state"><span class="empty-state-icon">📊</span><p>No data</p></div>
+    {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Bills Table -->
+<div class="card">
+  <div class="card-header">
+    🧾 All Bills
+    <span style="font-size:12px;color:var(--text-muted);font-weight:400">{{ total_bills }} records</span>
+  </div>
+  <div class="table-container" style="border:none;border-radius:0 0 12px 12px">
+  <table class="data-table">
+    <thead>
+      <tr><th>Bill No</th><th>Customer</th><th>Mobile</th><th>Payment</th><th>Subtotal</th><th>Discount</th><th>GST</th><th>Total</th><th>Date</th><th>By</th><th></th></tr>
+    </thead>
+    <tbody>
+    {% for b in bills %}
+    <tr>
+      <td><code>{{ b.bill_number[-12:] }}</code></td>
+      <td><strong>{{ b.customer_name }}</strong></td>
+      <td style="font-family:var(--mono);font-size:11px">{{ b.customer_mobile or '—' }}</td>
+      <td><span class="badge badge-info">{{ (b.payment_method or 'CASH')|upper }}</span></td>
+      <td>₹{{ "%.2f"|format(b.subtotal or b.total) }}</td>
+      <td class="text-danger">{{ '-₹'+'%.2f'|format(b.discount_amount) if b.discount_amount else '—' }}</td>
+      <td>{{ '₹'+'%.2f'|format(b.gst_amount) if b.gst_amount else '—' }}</td>
+      <td><strong class="text-success">₹{{ "%.2f"|format(b.total) }}</strong></td>
+      <td style="font-size:11px;white-space:nowrap">{{ b.created_at[:16] }}</td>
+      <td style="font-size:11px;color:var(--text-muted)">{{ b.created_by }}</td>
+      <td><a href="{{ url_for('invoice', bid=b.id) }}" class="btn btn-xs btn-outline">View</a></td>
+    </tr>
+    {% else %}
+    <tr><td colspan="11" style="text-align:center;padding:30px;color:var(--text-muted)">No bills in this period.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+const isDark = document.documentElement.dataset.theme==='dark';
+const gridColor = isDark?'rgba(255,255,255,0.06)':'rgba(0,0,0,0.06)';
+const textColor = isDark?'#8b949e':'#64748b';
+Chart.defaults.font.family='Inter,sans-serif';Chart.defaults.font.size=12;Chart.defaults.color=textColor;
+
+// Daily Sales
+const daily = {{ daily_sales|tojson }};
+new Chart(document.getElementById('dailyChart'),{
+  type:'bar',
+  data:{labels:daily.map(d=>d.d),datasets:[{label:'Revenue (₹)',data:daily.map(d=>d.t||0),backgroundColor:'rgba(79,70,229,0.7)',borderColor:'#4f46e5',borderWidth:0,borderRadius:6}]},
+  options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>'₹'+c.parsed.y.toFixed(0)}}},scales:{x:{grid:{display:false},ticks:{color:textColor}},y:{grid:{color:gridColor},ticks:{color:textColor,callback:v=>'₹'+v}}}}
+});
+
+// Payment breakdown
+const pay = {{ payment_breakdown|tojson }};
+if(pay.length){
+  new Chart(document.getElementById('payChart'),{
+    type:'doughnut',
+    data:{labels:pay.map(p=>(p.payment_method||'Cash').toUpperCase()),datasets:[{data:pay.map(p=>p.amt||0),backgroundColor:['#4f46e5','#10b981','#f59e0b','#ef4444','#06b6d4'],borderWidth:3,borderColor:isDark?'#161b22':'#ffffff'}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{color:textColor,padding:16}},tooltip:{callbacks:{label:c=>'₹'+c.parsed.toFixed(0)+' ('+c.label+')'}}}}
+  });
+}
+
+// Category sales
+const cats = {{ category_sales|tojson }};
+if(cats.length){
+  new Chart(document.getElementById('catChart'),{
+    type:'bar',
+    data:{labels:cats.map(c=>c.category),datasets:[{label:'Revenue (₹)',data:cats.map(c=>c.amt||0),backgroundColor:['#4f46e5','#7c3aed','#2563eb','#059669','#d97706','#ef4444','#06b6d4','#f43f5e','#14b8a6','#8b5cf6'],borderRadius:6}]},
+    options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>'₹'+c.parsed.x.toFixed(0)}}},scales:{x:{grid:{color:gridColor},ticks:{color:textColor,callback:v=>'₹'+v}},y:{grid:{display:false},ticks:{color:textColor}}}}
+  });
+}
+</script>
+{% endblock %}

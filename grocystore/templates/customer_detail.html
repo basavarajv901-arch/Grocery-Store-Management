@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}{{ customer.name }}{% endblock %}
+{% block breadcrumb %}👥 <a href="{{ url_for('customers') }}">Customers</a> › {{ customer.name }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div><h1>{{ customer.name }}</h1><p>Customer since {{ customer.created_at[:10] if customer.created_at else 'N/A' }}</p></div>
+  <a href="{{ url_for('customers') }}" class="btn btn-ghost">← Back</a>
+</div>
+<div class="dash-grid">
+  <div class="card">
+    <div class="card-header">👤 Customer Profile</div>
+    <div class="card-body">
+      <div style="display:flex;align-items:center;gap:16px;margin-bottom:20px">
+        <div class="user-avatar" style="width:64px;height:64px;font-size:28px">{{ customer.name[0]|upper }}</div>
+        <div>
+          <div style="font-size:20px;font-weight:800">{{ customer.name }}</div>
+          <div style="color:var(--text-muted)">{{ customer.phone or 'No phone' }}</div>
+          <div style="color:var(--text-muted)">{{ customer.email or 'No email' }}</div>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div style="background:var(--bg);border-radius:10px;padding:14px;text-align:center">
+          <div style="font-size:24px;font-weight:800;color:var(--success)">₹{{ "%.0f"|format(customer.total_spent) }}</div>
+          <div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;margin-top:2px">Total Spent</div>
+        </div>
+        <div style="background:var(--bg);border-radius:10px;padding:14px;text-align:center">
+          <div style="font-size:24px;font-weight:800;color:var(--warning)">{{ customer.loyalty_points }}</div>
+          <div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;margin-top:2px">Loyalty Points ⭐</div>
+        </div>
+        <div style="background:var(--bg);border-radius:10px;padding:14px;text-align:center">
+          <div style="font-size:24px;font-weight:800;color:var(--brand)">{{ customer.visit_count }}</div>
+          <div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;margin-top:2px">Total Visits</div>
+        </div>
+        <div style="background:var(--bg);border-radius:10px;padding:14px;text-align:center">
+          <div style="font-size:24px;font-weight:800;color:var(--info)">₹{{ "%.0f"|format(customer.total_spent/customer.visit_count if customer.visit_count else 0) }}</div>
+          <div style="font-size:11px;color:var(--text-muted);font-weight:700;text-transform:uppercase;margin-top:2px">Avg per Visit</div>
+        </div>
+      </div>
+      {% if customer.address %}<div style="margin-top:14px;padding:10px;background:var(--bg);border-radius:8px;font-size:13px">📍 {{ customer.address }}</div>{% endif %}
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-header">🧾 Bill History</div>
+    <div style="overflow:auto">
+    {% if bills %}
+    <table class="data-table">
+      <thead><tr><th>Bill No</th><th>Date</th><th>Total</th><th>Payment</th><th>Points</th><th></th></tr></thead>
+      <tbody>
+      {% for b in bills %}
+      <tr>
+        <td><code style="font-size:11px">{{ b.bill_number[-10:] }}</code></td>
+        <td style="font-size:12px">{{ b.created_at[:16] }}</td>
+        <td><strong class="text-success">₹{{ "%.2f"|format(b.total) }}</strong></td>
+        <td><span class="badge badge-info">{{ (b.payment_method or 'CASH')|upper }}</span></td>
+        <td style="color:var(--warning)">+{{ b.loyalty_points_earned or 0 }} ⭐</td>
+        <td><a href="{{ url_for('invoice', bid=b.id) }}" class="btn btn-xs btn-outline">View</a></td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state" style="padding:30px"><span class="empty-state-icon">🧾</span><p>No bills yet</p></div>
+    {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

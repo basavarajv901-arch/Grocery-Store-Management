@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% block title %}Alerts{% endblock %}
+{% block breadcrumb %}🔔 Alerts{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div><h1>🔔 Alerts & Notifications</h1><p>{{ (expired_products|length) + (expiring_products|length) + (low_stock_products|length) }} active alerts</p></div>
+  <div class="page-header-actions">
+    <a href="{{ url_for('products') }}" class="btn btn-ghost">📦 Products</a>
+  </div>
+</div>
+
+<!-- Summary stat cards -->
+<div class="stats-grid" style="margin-bottom:24px">
+  <div class="stat-card red">
+    <span class="stat-icon">🔴</span>
+    <div><div class="stat-label">Expired</div><div class="stat-value">{{ expired_products|length }}</div><div class="stat-footer">Must be removed</div></div>
+  </div>
+  <div class="stat-card amber">
+    <span class="stat-icon">⚠️</span>
+    <div><div class="stat-label">Expiring Soon</div><div class="stat-value">{{ expiring_products|length }}</div><div class="stat-footer">Within 30 days</div></div>
+  </div>
+  <div class="stat-card amber">
+    <span class="stat-icon">📉</span>
+    <div><div class="stat-label">Low Stock</div><div class="stat-value">{{ low_stock_products|length }}</div><div class="stat-footer">Below alert level</div></div>
+  </div>
+  <div class="stat-card red">
+    <span class="stat-icon">❌</span>
+    <div><div class="stat-label">Out of Stock</div><div class="stat-value">{{ out_of_stock|length }}</div><div class="stat-footer">Zero stock</div></div>
+  </div>
+</div>
+
+<!-- Expired Products -->
+{% if expired_products %}
+<div class="card" style="margin-bottom:20px;border-color:var(--danger)">
+  <div class="card-header" style="background:var(--danger-bg);color:var(--danger)">
+    🔴 Expired Products — Immediate Action Required
+    <span class="badge badge-danger">{{ expired_products|length }}</span>
+  </div>
+  <div class="table-container" style="border:none;border-radius:0">
+  <table class="data-table">
+    <thead><tr><th>Product</th><th>Category</th><th>Expiry Date</th><th>Stock</th><th>Days Expired</th><th>Action</th></tr></thead>
+    <tbody>
+    {% for p in expired_products %}
+    <tr class="danger-row">
+      <td><span style="font-size:18px">{{ p.image_emoji or '📦' }}</span> <strong style="margin-left:6px">{{ p.name }}</strong></td>
+      <td><span class="badge badge-info">{{ p.category }}</span></td>
+      <td style="font-family:var(--mono);color:var(--danger);font-weight:700">{{ p.expiry_date }}</td>
+      <td>{{ p.stock }} {{ p.unit }}</td>
+      <td>
+        {% set days = ((now - p.expiry_date|string|truncate(10,false,'')).__class__) %}
+        <span class="badge badge-danger">Expired</span>
+      </td>
+      <td>
+        {% if session.role in ['admin','manager'] %}
+        <form method="POST" action="{{ url_for('delete_product', pid=p.id) }}" onsubmit="return confirm('Remove expired product: {{ p.name }}?')">
+          <button type="submit" class="btn btn-xs btn-danger">Remove</button>
+        </form>
+        {% endif %}
+        <a href="{{ url_for('edit_product', pid=p.id) }}" class="btn btn-xs btn-ghost">Edit</a>
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endif %}
+
+<!-- Expiring Soon -->
+{% if expiring_products %}
+<div class="card" style="margin-bottom:20px;border-color:var(--warning)">
+  <div class="card-header" style="background:var(--warning-bg);color:#78350f">
+    ⚠️ Expiring Within 30 Days
+    <span class="badge badge-warning">{{ expiring_products|length }}</span>
+  </div>
+  <div class="table-container" style="border:none;border-radius:0">
+  <table class="data-table">
+    <thead><tr><th>Product</th><th>Category</th><th>Expiry Date</th><th>Stock</th><th>Action</th></tr></thead>
+    <tbody>
+    {% for p in expiring_products %}
+    <tr class="warning-row">
+      <td><span style="font-size:18px">{{ p.image_emoji or '📦' }}</span> <strong style="margin-left:6px">{{ p.name }}</strong></td>
+      <td><span class="badge badge-info">{{ p.category }}</span></td>
+      <td style="font-family:var(--mono);color:var(--warning);font-weight:700">{{ p.expiry_date }}</td>
+      <td>{{ p.stock }} {{ p.unit }}</td>
+      <td><a href="{{ url_for('edit_product', pid=p.id) }}" class="btn btn-xs btn-outline">Edit</a></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endif %}
+
+<!-- Low Stock -->
+{% if low_stock_products %}
+<div class="card" style="margin-bottom:20px;border-color:var(--warning)">
+  <div class="card-header" style="background:var(--warning-bg);color:#78350f">
+    📉 Low Stock Items
+    <span class="badge badge-warning">{{ low_stock_products|length }}</span>
+  </div>
+  <div class="table-container" style="border:none;border-radius:0">
+  <table class="data-table">
+    <thead><tr><th>Product</th><th>Category</th><th>Current Stock</th><th>Alert Level</th><th>Supplier</th><th>Action</th></tr></thead>
+    <tbody>
+    {% for p in low_stock_products %}
+    <tr class="{{ 'danger-row' if p.stock==0 else 'warning-row' }}">
+      <td><span style="font-size:18px">{{ p.image_emoji or '📦' }}</span> <strong style="margin-left:6px">{{ p.name }}</strong></td>
+      <td><span class="badge badge-info">{{ p.category }}</span></td>
+      <td><strong class="text-{{ 'danger' if p.stock==0 else 'warning' }}">{{ p.stock }} {{ p.unit }}</strong></td>
+      <td style="color:var(--text-muted)">≤ {{ p.low_stock_alert }}</td>
+      <td style="font-size:12px">{{ p.supplier_name or '—' }}</td>
+      <td>
+        {% if session.role in ['admin','manager'] %}
+        <form method="POST" action="{{ url_for('restock_product', pid=p.id) }}" style="display:inline-flex;gap:5px">
+          <input type="number" name="qty" placeholder="Qty" min="1" style="width:60px;padding:4px 7px;border:1.5px solid var(--input-border);border-radius:6px;font-size:12px;background:var(--input-bg);color:var(--text-primary)">
+          <button type="submit" class="btn btn-xs btn-success">+Stock</button>
+        </form>
+        {% endif %}
+        <a href="{{ url_for('edit_product', pid=p.id) }}" class="btn btn-xs btn-ghost">Edit</a>
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endif %}
+
+{% if not expired_products and not expiring_products and not low_stock_products %}
+<div class="empty-state" style="padding:80px 20px">
+  <span class="empty-state-icon">✅</span>
+  <p style="font-size:18px;font-weight:700;color:var(--text-primary)">All Clear!</p>
+  <p style="margin-top:4px">No expiry or stock alerts at this time.</p>
+</div>
+{% endif %}
+{% endblock %}

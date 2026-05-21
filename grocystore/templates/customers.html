@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Customers{% endblock %}
+{% block breadcrumb %}👥 Customers{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div><h1>👥 Customers</h1><p>{{ customers|length }} registered customers</p></div>
+  <div class="page-header-actions">
+    <a href="{{ url_for('add_customer') }}" class="btn btn-primary">➕ Add Customer</a>
+  </div>
+</div>
+
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;margin-bottom:20px">
+{% for c in customers %}
+<div class="card" style="transition:.18s" onmouseover="this.style.boxShadow='var(--shadow)';this.style.transform='translateY(-3px)'" onmouseout="this.style.boxShadow='';this.style.transform=''">
+  <div class="card-body">
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
+      <div class="user-avatar" style="width:48px;height:48px;font-size:20px">{{ c.name[0]|upper }}</div>
+      <div>
+        <div style="font-weight:700;font-size:15px">{{ c.name }}</div>
+        <div style="font-size:12px;color:var(--text-muted)">{{ c.phone or 'No phone' }}</div>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">
+      <div style="background:var(--bg);border-radius:8px;padding:8px;text-align:center">
+        <div style="font-size:18px;font-weight:800;color:var(--success)">₹{{ "%.0f"|format(c.total_spent) }}</div>
+        <div style="font-size:10px;color:var(--text-muted);font-weight:600;text-transform:uppercase">Total Spent</div>
+      </div>
+      <div style="background:var(--bg);border-radius:8px;padding:8px;text-align:center">
+        <div style="font-size:18px;font-weight:800;color:var(--warning)">{{ c.loyalty_points }} ⭐</div>
+        <div style="font-size:10px;color:var(--text-muted);font-weight:600;text-transform:uppercase">Points</div>
+      </div>
+    </div>
+    <div style="font-size:12px;color:var(--text-secondary);margin-bottom:10px">
+      🛒 {{ c.visit_count }} visits
+      {% if c.email %} · 📧 {{ c.email }}{% endif %}
+      {% if c.address %}<br>📍 {{ c.address[:40] }}{% endif %}
+    </div>
+    <a href="{{ url_for('customer_detail', cid=c.id) }}" class="btn btn-outline btn-sm btn-full">View History</a>
+  </div>
+</div>
+{% else %}
+<div class="empty-state" style="grid-column:1/-1"><span class="empty-state-icon">👥</span><p>No customers yet.</p><a href="{{ url_for('add_customer') }}" class="btn btn-primary" style="margin-top:14px">➕ Add First Customer</a></div>
+{% endfor %}
+</div>
+
+<!-- Table view -->
+<div class="table-container">
+<table class="data-table">
+  <thead><tr><th>Customer</th><th>Phone</th><th>Email</th><th>Visits</th><th>Total Spent</th><th>Loyalty Pts</th><th>Member Since</th><th></th></tr></thead>
+  <tbody>
+  {% for c in customers %}
+  <tr>
+    <td><strong>{{ c.name }}</strong></td>
+    <td style="font-family:var(--mono)">{{ c.phone or '—' }}</td>
+    <td>{{ c.email or '—' }}</td>
+    <td>{{ c.visit_count }}</td>
+    <td><strong class="text-success">₹{{ "%.2f"|format(c.total_spent) }}</strong></td>
+    <td><span class="loyalty-badge">{{ c.loyalty_points }} ⭐</span></td>
+    <td style="font-size:12px">{{ c.created_at[:10] if c.created_at else '—' }}</td>
+    <td><a href="{{ url_for('customer_detail', cid=c.id) }}" class="btn btn-xs btn-outline">View</a></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}
